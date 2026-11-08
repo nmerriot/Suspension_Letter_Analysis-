@@ -1,0 +1,229 @@
+"""
+count_reasons.py: count the reasons given in library suspension letters.
+
+Put each library's letters (PDF or TXT files) in a folder named for that library,
+then run:   python count_reasons.py
+
+    suspension_letters/
+        arapahoe/     letter_001.pdf, letter_002.pdf, ...
+        jefferson/    all_letters.pdf   (one file of many letters is fine once
+                                         the library has an entry in TEMPLATES)
+
+Each letter counts once, under the most serious reason it matches (the order
+is the SEVERITY list in keywords.py). The script prints those counts, library
+by library, and saves results.csv with one row per letter: its most serious
+reason, plus every reason it matched, so you can check the choice. The
+reasons and their keywords are in keywords.py, which must sit next to this file.
+Needs pypdf. Install it once with:   pip install pypdf
+"""
+import csv
+import logging
+import re
+from collections import Counter
+from pathlib import Path
+
+from pypdf import PdfReader
+
+from keywords import KEYWORDS, SEVERITY, NOT_IF_BEFORE, NOT_IF_AFTER  # see keywords.py
+
+# Stop early if a keyword group is missing from SEVERITY, or listed twice
+ranked = [group for _, _, groups in SEVERITY for group in groups]
+for group in KEYWORDS:
+    if ranked.count(group) != 1:
+        raise SystemExit(f'"{group}" must appear exactly once in SEVERITY in keywords.py')
+
+logging.getLogger("pypdf").setLevel(logging.ERROR)  # hide harmless warnings about oddly built PDFs
+
+# ============================== SETTINGS ==============================
+
+LETTERS_FOLDER = Path("suspension_letters")  # holds one folder per library
+RESULTS_FILE = Path("results.csv")
+CONTEXT_WORDS = 5  # how many words to show before and after each flagged word in the CSV
+
+# For each library: wording that every one of its letters has just BEFORE the
+# description of what happened, then a list of wording that can come just AFTER
+# it (copy both from letters). Only the text in between is searched, so template
+# words like "safe" and "trespassing" aren't counted in every letter. The
+# description stops at whichever closing wording comes first. Each name must
+# match a library's folder name. A library left out of this list has each whole
+# file searched as a single letter.
+TEMPLATES = {
+    "arapahoe": ("for all patrons and staff.",
+                 ["This letter is to inform you",
+                  "you are suspended from all",   # some 2026 Sheridan letters
+                  "your original"]),               # amended letters: keep only the first incident
+}
+
+# ======================================================================
+
+
+def get_text(file):
+    """Return all the text in a PDF or TXT file."""
+    if file.suffix.lower() == ".txt":
+        return file.read_text(encoding="utf-8", errors="replace")
+    reader = PdfReader(file)
+    return " ".join(page.extract_text() for page in reader.pages)
+
+
+def clean(text):
+    """Lowercase the text, straighten curly apostrophes, and join the lines back up."""
+    text = text.lower().replace("’", "'")
+    return " ".join(text.split())
+
+
+CENSORED = re.compile(r"\w+(?:\*+\w*)+")  # a word with asterisks in it, like f*** or b****
+
+
+def mark_censored(text):
+    """Add "(censored)" after each word written with asterisks. In keywords.py a *
+    means "any ending", so keywords.py lists the word "censored" to catch these."""
+    return CENSORED.sub(r"\g<0> (censored)", text)  # \g<0> is the word that matched
+
+
+def what_happened(text, library):
+    """Return the description of what happened from each letter in one file.
+    None stands for a letter that doesn't match the library's template wording."""
+    if library not in TEMPLATES:
+        return [text]
+    start, endings = TEMPLATES[library]
+    letters = clean(text).split(clean(start))[1:]  # one piece per letter, so bundled files work too
+    if not letters:
+        return [None]
+    descriptions = []
+    for letter in letters:
+        # where each closing wording starts in this letter (-1 means it isn't there)
+        spots = [letter.find(clean(end)) for end in endings]
+        spots = [spot for spot in spots if spot != -1]
+        # keep the text before the first closing wording, or None if none is there
+        descriptions.append(letter[:min(spots)] if spots else None)
+    return descriptions
+
+
+def pattern(keyword):
+    """Turn a keyword from keywords.py into a regular expression."""
+    parts = []
+    for word in clean(keyword).split():
+        if word == "*":
+            parts.append(r"[\w'-]+")  # a * on its own: any one word
+        else:
+            parts.append(re.escape(word).replace(r"\*", r"\w*"))  # a * after letters: any ending
+    # \b marks the edge of a word, so "hit" can't match inside "white" or "hitch"
+    return r"\b" + " ".join(parts) + r"\b"
+
+
+# Build every pattern once, up front, instead of again for each letter
+PATTERNS = {reason: [re.compile(pattern(k)) for k in keywords]
+            for reason, keywords in KEYWORDS.items()}
+
+
+def in_context(description, start, end):
+    """Return the flagged words in [brackets] with the words around them."""
+    # Split on spaces only, so punctuation stays attached the way it was in the letter.
+    # The +1 covers the piece touching the flagged word (a space, or punctuation like a comma).
+    before = " ".join(description[:start].split(" ")[-(CONTEXT_WORDS + 1):])
+    after = " ".join(description[end:].split(" ")[:CONTEXT_WORDS + 1])
+    return before + "[" + description[start:end] + "]" + after
+
+
+BLOCK_BEFORE = {group: [re.compile(pattern(w)) for w in words] for group, words in NOT_IF_BEFORE.items()}
+BLOCK_AFTER = {group: [re.compile(pattern(w)) for w in words] for group, words in NOT_IF_AFTER.items()}
+
+
+def ignored(description, group, start, end):
+    """True if a match should be skipped because of the context rules in keywords.py,
+    like "threatened to [punch]" or "[punched] the computer monitor"."""
+    # Only look inside the same clause: stop at a comma, period, semicolon, etc.
+    before = re.split(r"[.,;:!?]", description[:start])[-1]
+    after = re.split(r"[.,;:!?]", description[end:])[0]
+    after = " ".join(after.split()[:3])     # up to 3 words after it
+    return (any(p.search(before) for p in BLOCK_BEFORE.get(group, []))
+            or any(p.search(after) for p in BLOCK_AFTER.get(group, [])))
+
+
+def reasons_in(description):
+    """Return {reason: [each flagged word with the words around it]} for every
+    reason with a keyword in the description, in the order they appear."""
+    found = {}
+    for reason, patterns in PATTERNS.items():
+        spans = sorted({(m.start(), m.end()) for p in patterns for m in p.finditer(description)
+                        if not ignored(description, reason, m.start(), m.end())},
+                       key=lambda span: (span[0], -span[1]))  # by position, longest first
+        hits, kept_end = [], -1
+        for start, end in spans:
+            if end <= kept_end:  # inside a longer match already shown ("despite this" in "despite this warning")
+                continue
+            hits.append(in_context(description, start, end))
+            kept_end = end
+        if hits:
+            found[reason] = hits
+    return found
+
+
+def most_serious(found):
+    """Return "category (tier)" for the most serious reason found, or None."""
+    for category, tier, groups in SEVERITY:  # SEVERITY runs from most to least serious
+        if any(group in found for group in groups):
+            return f"{category} ({tier})"
+    return None
+
+
+CATEGORIES = list(dict.fromkeys(f"{c} ({t})" for c, t, _ in SEVERITY))  # in severity order
+
+if not LETTERS_FOLDER.is_dir():
+    raise SystemExit(f"Can't find the folder {LETTERS_FOLDER.resolve()}")
+
+rows = []
+for folder in sorted(LETTERS_FOLDER.iterdir()):
+    if not folder.is_dir():
+        continue
+    library = folder.name
+    tally = Counter()
+
+    for file in sorted(folder.rglob("*")):  # rglob also looks inside subfolders
+        if file.suffix.lower() not in (".pdf", ".txt"):
+            continue
+        try:
+            text = mark_censored(clean(get_text(file)))
+        except Exception as error:  # a damaged or locked file
+            print(f"Couldn't open {file}: {error}")
+            text = ""
+
+        for number, description in enumerate(what_happened(text, library), start=1):
+            row = {"library": library, "file": str(file.relative_to(folder)), "letter": number}
+            if not text:
+                row["note"] = "set aside: no text (a scan, or a damaged file)"
+                tally["set aside to read"] += 1
+            elif description is None:
+                row["note"] = "set aside: template wording not found"
+                tally["set aside to read"] += 1
+            else:
+                tally["letters searched"] += 1
+                row["what happened"] = description.strip()
+                found = reasons_in(description)
+                for reason, hits in found.items():
+                    row[reason] = " | ".join(hits)  # a | between each flagged spot
+                if found:
+                    row["most serious reason"] = most_serious(found)
+                    tally[row["most serious reason"]] += 1  # one count per letter
+                else:
+                    row["note"] = "no keywords matched"
+                    tally["matched nothing"] += 1
+            rows.append(row)
+
+    print(f"\n{library.upper()}  (each letter counted once, under its most serious reason)")
+    if library not in TEMPLATES:
+        print("  (not in TEMPLATES, so whole files were searched)")
+    print(f"  {'letters searched':<45}{tally['letters searched']:>6}")
+    for name in CATEGORIES + ["matched nothing", "set aside to read"]:
+        print(f"  {name:<45}{tally[name]:>6}")
+
+if not rows:
+    raise SystemExit(f"\nNo PDF or TXT files found in the library folders in {LETTERS_FOLDER.resolve()}")
+
+with open(RESULTS_FILE, "w", newline="", encoding="utf-8-sig") as out:
+    columns = (["library", "file", "letter", "note", "most serious reason"]
+               + list(KEYWORDS) + ["what happened"])
+    writer = csv.DictWriter(out, fieldnames=columns)
+    writer.writeheader()
+    writer.writerows(rows)
+print(f"\nSaved one row per letter to {RESULTS_FILE.resolve()}")
