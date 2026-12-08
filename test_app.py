@@ -217,3 +217,22 @@ def test_hundreds_of_letters(client):
     assert "<b>330</b>Letters uploaded" in response.get_data(as_text=True)
     assert seconds < 60
     print(f"\n330 letters analyzed in {seconds:.1f} seconds")
+
+
+# ---------------------------------------------------------------- showing the code
+
+def test_code_is_shown_on_the_page(client):
+    """The "How it works" section lists every Python file with its code."""
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="how"' in html
+    for name in ("count_reasons.py", "keywords.py", "app.py", "test_app.py"):
+        assert name in html
+    assert "reasons_in" in html and "most_serious" in html  # the code itself, highlighted
+
+
+def test_source_route_only_serves_project_files(client):
+    response = client.get("/source/count_reasons.py")
+    assert response.status_code == 200
+    assert "def what_happened" in response.get_data(as_text=True)
+    assert client.get("/source/requirements.txt").status_code == 404
+    assert client.get("/source/..%2Fapp.py").status_code == 404

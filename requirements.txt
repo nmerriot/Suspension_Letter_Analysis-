@@ -3,3 +3,5 @@ pandas
 matplotlib
 pypdf
 pytest
+pygments
+gunicorn

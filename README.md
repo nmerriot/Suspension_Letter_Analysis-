@@ -48,8 +48,21 @@ On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
    It prints counts for each library and saves `results.csv`.
 4. Run the tests with `python -m pytest -v`.
 
+## Run it online
+`render.yaml` sets the app up for [Render](https://render.com), which can host it for free:
+1. Sign up at render.com with your GitHub account, and let Render see this repository.
+2. Choose **New + > Blueprint**, pick this repository, and click **Apply**.
+3. When the build finishes, Render shows the site's address (`https://....onrender.com`).
+
+On the free plan the site sleeps after 15 minutes without visitors, so the first visit after
+that takes about a minute to load. Anyone with the address can upload letters, so don't
+upload real patron letters to the online site.
+
+The page's **How it works** section shows each step and the code of every Python file.
+
 ## Files
 - `app.py`: the web app (Flask, pandas, Matplotlib)
+- `render.yaml`: settings for hosting the app on Render
 - `count_reasons.py`: reads letters and finds the reasons in each one
 - `keywords.py`: the behavior groups, their keywords and severity tiers
 - `test_app.py`: tests, run on the sample letters

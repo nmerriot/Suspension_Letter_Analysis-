@@ -36,6 +36,10 @@ matplotlib.use("Agg")  # draw charts to image files, not to a window on screen
 import matplotlib.pyplot as plt
 import pandas as pd
 from flask import Flask, Response, abort, render_template_string, request
+from markupsafe import Markup
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import PythonLexer
 
 import count_reasons as cr  # the keyword analysis: reads letters, finds reasons
 from keywords import SEVERITY
@@ -523,6 +527,31 @@ PAGE = """<!DOCTYPE html>
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
   .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  /* How it works */
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 6px 0 18px; }
+  .step { background: #0e1d18; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 14px; color: var(--muted); }
+  .step b { display: block; color: var(--text); margin: 6px 0 4px; font-size: 15px; }
+  .step .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+               background: var(--c); color: #04130d; font-weight: 800; font-size: 13px; }
+  .step code { font-size: 12px; }
+  .step:nth-child(1) { --c: var(--green); } .step:nth-child(2) { --c: var(--teal); }
+  .step:nth-child(3) { --c: var(--amber); } .step:nth-child(4) { --c: var(--coral); }
+  .step:nth-child(5) { --c: var(--violet); } .step:nth-child(6) { --c: var(--green); }
+  details.file { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #0e1d18; overflow: hidden; }
+  details.file summary { cursor: pointer; padding: 12px 16px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  details.file summary:hover { background: rgba(52, 211, 153, .06); }
+  details.file summary .fname { font-family: ui-monospace, Menlo, monospace; color: var(--green); font-weight: 700; }
+  details.file summary .lines { font-size: 12px; color: var(--amber); }
+  details.file summary .desc { color: var(--muted); font-size: 14px; flex-basis: 100%; }
+  .codebox { max-height: 560px; overflow: auto; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .codebox .raw { display: block; padding: 8px 16px; font-size: 13px; }
+  {{ code_css }}
+  .code, .code pre, .codetable { background: #0a1611 !important; margin: 0; }
+  .codetable { width: auto; border-collapse: collapse; }
+  .codetable td { border: 0; padding: 0 12px; }
+  .code pre { font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.5; }
+  .linenos pre, .linenos { color: #4e6a5d !important; background: #0a1611 !important; user-select: none; }
+  .navlink { display: inline-block; margin-top: 16px; color: var(--green); text-decoration: none; font-weight: 600; }
   footer { text-align: center; color: var(--muted); font-size: 13px; padding: 10px 0 40px; }
   @media (max-width: 860px) { .hero, .two, .upload { grid-template-columns: 1fr; } .hero h1 { font-size: 32px; } }
 </style></head><body>
@@ -539,6 +568,7 @@ PAGE = """<!DOCTYPE html>
       <span class="chip"><i style="background: var(--amber)"></i>Severity tiers</span>
       <span class="chip"><i style="background: var(--violet)"></i>Word frequency</span>
     </div>
+    <a class="navlink" href="#how">See how it works and read the Python code &#8595;</a>
   </div>
   {{ illustration|safe }}
 </header>
@@ -552,7 +582,9 @@ PAGE = """<!DOCTYPE html>
       <input type="file" name="letters" multiple accept=".pdf,.txt,.zip">
       <p class="muted" style="margin: 10px 0 0">PDF or TXT suspension letters, or a ZIP of many (up to {{ max_mb }} MB).
        Each letter's library is read from the letter itself (its letterhead), so files can have
-       any name. Letters that name no known library fall back to their file or folder name.</p>
+       any name. Letters that name no known library fall back to their file or folder name.
+       Uploaded files are deleted as soon as they are analyzed; the results are kept in memory only
+       for the download link.</p>
     </div>
     <button class="button" type="submit">Analyze uploaded letters</button>
   </form>
@@ -633,9 +665,65 @@ PAGE = """<!DOCTYPE html>
 </section>
 {% endif %}
 {% endif %}
+
+<section id="how" style="--accent: var(--violet)">
+  <h2><span class="dot"></span>How it works</h2>
+  <p class="muted">Each letter goes through these steps. The function that does each step is named below it;
+  open a file to read its code.</p>
+  <div class="steps">
+    <div class="step"><span class="num">1</span><b>Read the letter</b>Text is pulled out of each PDF or TXT file. <code>get_text()</code></div>
+    <div class="step"><span class="num">2</span><b>Find the library</b>The first library name in the letter, usually the letterhead. <code>find_library()</code></div>
+    <div class="step"><span class="num">3</span><b>Cut to the incident</b>Only the incident description is kept, so standard wording isn't counted. <code>what_happened()</code></div>
+    <div class="step"><span class="num">4</span><b>Match keywords</b>Regular expressions find the 30 behavior groups, with context rules. <code>reasons_in()</code></div>
+    <div class="step"><span class="num">5</span><b>Rank severity</b>Each letter counts once, under its most serious reason. <code>most_serious()</code></div>
+    <div class="step"><span class="num">6</span><b>Analyze &amp; chart</b>pandas builds the statistics; Matplotlib draws the charts. <code>statistics()</code>, <code>charts()</code></div>
+  </div>
+  {% for file in listings %}
+  <details class="file">
+    <summary><span class="fname">{{ file.name }}</span><span class="lines">{{ file.lines }} lines</span>
+      <span class="desc">{{ file.description }}</span></summary>
+    <div class="codebox">
+      <a class="raw" href="/source/{{ file.name }}" target="_blank">Open as plain text</a>
+      {{ file.html }}
+    </div>
+  </details>
+  {% endfor %}
+</section>
 </main>
 <footer>Library Suspension Letter Analyzer &middot; Python, Flask, pandas &amp; Matplotlib</footer>
 </body></html>"""
+
+
+# ---------------------------------------------------------------- showing the code
+
+# The project's Python files, shown on the page under "How it works", in the
+# order a letter passes through them. (file name, what it does)
+SOURCE_FILES = [
+    ("count_reasons.py", "Reads each letter, finds the incident description, matches keywords "
+                         "and picks the most serious reason."),
+    ("keywords.py", "The 30 behavior groups, their keywords, the context rules, and the severity tiers."),
+    ("app.py", "This web page: uploads, the pandas statistics, the Matplotlib charts and the report."),
+    ("test_app.py", "Automated tests run on the 66 sample letters."),
+]
+CODE_FORMATTER = HtmlFormatter(style="github-dark", linenos="table", cssclass="code")
+
+
+def code_listings():
+    """Return each source file with its code colored for display:
+    a list of dicts with name, description, line count and highlighted HTML."""
+    folder = Path(__file__).parent
+    listings = []
+    for name, description in SOURCE_FILES:
+        path = folder / name
+        if not path.exists():  # e.g. tests not copied to a server
+            continue
+        code = path.read_text(encoding="utf-8")
+        listings.append({"name": name, "description": description, "lines": code.count("\n") + 1,
+                         "html": Markup(highlight(code, PythonLexer(), CODE_FORMATTER))})
+    return listings
+
+
+LISTINGS = code_listings()  # built once when the app starts, not on every page view
 
 
 def sample_count():
@@ -665,7 +753,8 @@ def page(**values):
     values.setdefault("stats", None)
     values.setdefault("images", {})
     return render_template_string(PAGE, max_mb=MAX_UPLOAD_MB, sample_count=sample_count(), c=COLORS,
-                                  tier_colors=TIER_COLORS, illustration=ILLUSTRATION, **values)
+                                  tier_colors=TIER_COLORS, illustration=ILLUSTRATION, listings=LISTINGS,
+                                  code_css=Markup(CODE_FORMATTER.get_style_defs(".code")), **values)
 
 
 @app.route("/")
@@ -704,6 +793,15 @@ def download(run_id):
                     headers={"Content-Disposition": "attachment; filename=suspension_results.csv"})
 
 
+@app.route("/source/<name>")
+def source(name):
+    """Show one of the project's Python files as plain text (only the files in SOURCE_FILES)."""
+    if name not in dict(SOURCE_FILES):
+        abort(404)
+    path = Path(__file__).parent / name
+    return Response(path.read_text(encoding="utf-8"), mimetype="text/plain; charset=utf-8")
+
+
 @app.errorhandler(413)
 def too_big(_error):
     """Shown when an upload is bigger than MAX_UPLOAD_MB."""
@@ -711,5 +809,8 @@ def too_big(_error):
 
 
 if __name__ == "__main__":
-    # Port 5050, because macOS uses port 5000 for AirPlay
-    app.run(host="127.0.0.1", port=5050, debug=False)
+    # On your own computer: http://127.0.0.1:5050 (not 5000, which macOS uses for AirPlay).
+    # A hosting service sets PORT itself; online, the app is started with gunicorn instead
+    # (see render.yaml), which serves many visitors at once.
+    import os
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 5050)), debug=False)
