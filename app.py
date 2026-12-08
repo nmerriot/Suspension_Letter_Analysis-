@@ -14,10 +14,13 @@ The results are loaded into a pandas DataFrame, summarized into statistics
 tables, drawn as Matplotlib charts, and shown as a report. The full results
 can be downloaded as a CSV file with one row per letter.
 
-Which library a letter belongs to is read from its file name: the part before
-the first "_" (denver_notice_01.pdf is from "denver"). If that isn't a library
-listed in TEMPLATES in count_reasons.py, the name of the folder the file is in
-(inside a ZIP) is used instead.
+Which library a letter belongs to is read from the letter itself: the first
+library name in it (usually the letterhead), from LIBRARY_NAMES in
+count_reasons.py. Only if the letter names no known library does the app fall
+back to the file name (denver_notice_01.pdf) or the folder it is in. Library
+names and reasons are matched without regard to capital letters, and each
+reason appears once in the report even where keywords.py lists it under two
+severity tiers.
 """
 import base64
 import io
@@ -60,12 +63,21 @@ january february march april may june july august september october november dec
 library libraries staff patron patrons customer customers guest guests branch day days
 suspension suspended notice incident today time one two three four five six month months year
 years week weeks per also later then several multiple another other
-public location locations applies system wide issued
+public location locations applies system wide issued received separate notices members part
 martin luther king jr
 """.split())  # the last two lines: suspension-scope wording and a branch name (MLK Jr. Library)
 
 # Severity tiers from keywords.py, most serious first: ["Severe", "Serious", ...]
 TIERS = list(dict.fromkeys(tier for _, tier, _ in SEVERITY))
+
+# Which reason (category) each detailed keyword group belongs to, e.g.
+# "violence/touching" -> "Physical Abuse". Used so every chart uses the same
+# reason names instead of mixing in the 30 lowercase keyword-group names.
+CATEGORY_OF = {group: category for category, _, groups in SEVERITY for group in groups}
+
+# How library names are shown in the report (anything not listed is Title Cased)
+LIBRARY_LABELS = {"jcpl": "Jefferson County (JCPL)", "douglas": "Douglas County",
+                  "anythink": "Anythink (Adams County)", "bemis": "Bemis (Littleton)"}
 
 # ======================================================================
 
@@ -78,21 +90,26 @@ RUNS = OrderedDict()
 
 # ---------------------------------------------------------------- reading letters
 
-def library_for(name):
-    """Work out which library a letter is from, using its path inside the upload.
+def library_from_name(name):
+    """Guess a letter's library from its path inside the upload. This is only the
+    fallback, used when the letter's text names no known library.
 
     "denver_notice_01.pdf"            -> "denver"   (start of the file name)
-    "arapahoe/letter_001.pdf"         -> "arapahoe" (folder name, since "letter" is not a library)
+    "Arapahoe/letter_001.pdf"         -> "arapahoe" (folder name; capitals don't matter)
     "Aurora - mock/notice.pdf"        -> "aurora"   (first word of the folder name)
+    "Ban Letter for Pat.pdf"          -> "unknown"  (no library named)
     """
-    path = PurePosixPath(name)
-    prefix = re.split(r"[_\-\s]", path.stem.strip().lower())[0]
-    folder = path.parent.name.strip().lower()
-    folder_word = re.split(r"[_\-\s]", folder)[0] if folder else ""
-    for candidate in (prefix, folder, folder_word):
-        if candidate in cr.TEMPLATES:  # a library the analysis has a layout for
-            return candidate
-    return folder or prefix or "unknown"
+    path = PurePosixPath(name.lower())  # lowercase, so "Denver" and "denver" are one library
+    words = re.split(r"[_\-\s]+", path.stem.strip()) + re.split(r"[_\-\s]+", path.parent.name.strip())
+    for word in [path.parent.name.strip()] + words:
+        if word in cr.LIBRARY_NAMES:  # only accept a library the app knows
+            return word
+    return "unknown"
+
+
+def library_label(library):
+    """How a library is shown in the report: "jcpl" -> "Jefferson County (JCPL)", "denver" -> "Denver"."""
+    return LIBRARY_LABELS.get(library, library.title())
 
 
 def save_uploads(files, folder):
@@ -125,7 +142,8 @@ def analyze_uploads(files):
     rows = []
     with tempfile.TemporaryDirectory() as folder:  # deleted again when the analysis is done
         for path, name in save_uploads(files, folder):
-            rows += cr.analyze_file(path, library_for(name), PurePosixPath(name).name)
+            # library=None: read the library's name from the letter; the file name is the fallback
+            rows += cr.analyze_file(path, None, PurePosixPath(name).name, fallback=library_from_name(name))
     return rows
 
 
@@ -141,12 +159,20 @@ def to_dataframe(rows):
     df.loc[df["most serious reason"].isna(), "status"] = "no keywords matched"
     df.loc[df["what happened"].isna(), "status"] = "set aside"
 
+    # Library names: ignore capital letters and stray spaces, so "Arapahoe" and
+    # "arapahoe " are one library, then show them nicely ("jcpl" -> "Jefferson County (JCPL)")
+    df["library"] = df["library"].fillna("unknown").str.strip().str.lower().map(library_label)
+
     # "Threats (Severe)" -> category "Threats", tier "Severe"
-    parts = df["most serious reason"].str.extract(r"^(?P<category>.*) \((?P<tier>[^)]*)\)$")
+    parts = df["most serious reason"].astype("string").str.extract(r"^(?P<category>.*) \((?P<tier>[^)]*)\)$")
     df = pd.concat([df, parts], axis=1)
+    # One spelling per reason, whatever its capitals: the first spelling seen is kept
+    spelling = {}
+    df["category"] = df["category"].astype("string").str.strip().map(
+        lambda c: spelling.setdefault(c.lower(), c) if isinstance(c, str) else None)
 
     # A date like 2026-05-05 in the file name, if there is one
-    df["date"] = pd.to_datetime(df["file"].str.extract(r"(\d{4}-\d{2}-\d{2})")[0], errors="coerce")
+    df["date"] = pd.to_datetime(df["file"].astype("string").str.extract(r"(\d{4}-\d{2}-\d{2})")[0], errors="coerce")
     return df
 
 
@@ -192,17 +218,28 @@ def statistics(df):
                            .sort_values(["letters", "severe"], ascending=False))
 
     # Most serious reason for each letter, most common first
-    by_reason = counted.groupby(["category", "tier"]).size().rename("letters").reset_index()
+    # Grouped by reason name alone, so a reason that keywords.py lists under two
+    # tiers ("Inappropriate Activities", Serious and Minor) appears once, with both tiers named
+    by_reason = counted.groupby("category").agg(
+        letters=("file", "size"),
+        tier=("tier", lambda s: " / ".join(t for t in TIERS if t in set(s)))).reset_index()
     by_reason["share"] = (by_reason["letters"] / max(len(counted), 1) * 100).round(1).astype(str) + "%"
     stats["by_reason"] = by_reason.sort_values("letters", ascending=False).reset_index(drop=True)
 
     # Letters per severity tier, in severity order
     stats["by_tier"] = counted["tier"].value_counts().reindex(TIERS, fill_value=0)
 
-    # Every behavior mentioned (a letter can mention several), not just the most serious
-    groups = [g for g in cr.KEYWORDS if g in df.columns]
-    stats["behaviors"] = (df[groups].notna().sum().sort_values(ascending=False)
-                          .loc[lambda s: s > 0].rename("letters mentioning it"))
+    # Every reason mentioned (a letter can mention several), not just the most serious.
+    # The 30 keyword groups are rolled up into the same reason names used above, so
+    # "threats" and "Threats" never show up as two different things.
+    mentioned = {}
+    for group, category in CATEGORY_OF.items():
+        if group in df.columns:
+            hit = df[group].notna()
+            mentioned[category] = mentioned.get(category, False) | hit  # any group of this reason
+    stats["behaviors"] = (pd.Series({c: int(hit.sum()) for c, hit in mentioned.items()}, dtype=int)
+                          .sort_values(ascending=False).loc[lambda s: s > 0]
+                          .rename("letters mentioning it"))
 
     # Library x reason table: how many letters each library has for each reason
     stats["crosstab"] = pd.crosstab(counted["library"], counted["category"], margins=True,
@@ -311,8 +348,8 @@ PAGE = """<!DOCTYPE html>
     <p><input type="file" name="letters" multiple accept=".pdf,.txt,.zip">
        <button class="button" type="submit">Analyze uploaded letters</button></p>
     <p class="muted">PDF or TXT suspension letters, or a ZIP of many (up to {{ max_mb }} MB).
-       Name files like <code>denver_notice_01.pdf</code>, or put each library's letters in a folder
-       named for the library, so each letter is credited to the right library.</p>
+       Each letter's library is read from the letter itself (its letterhead), so files can have
+       any name. Letters that name no known library fall back to their file or folder name.</p>
   </form>
   <form action="/sample" method="post"><button class="button" type="submit">Analyze the {{ sample_count }} sample letters</button></form>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -346,9 +383,9 @@ PAGE = """<!DOCTYPE html>
 
 {% if images.behaviors %}
 <section>
-  <h2>Every behavior mentioned</h2>
+  <h2>Every reason mentioned (a letter can mention several)</h2>
   <p class="muted">One letter often describes several behaviors (for example, intoxication and threats).
-  This counts every behavior group with a keyword in the incident description.</p>
+  This counts every reason with a keyword in the incident description; the chart above counts only each letter's most serious one.</p>
   <img src="{{ images.behaviors }}" alt="Bar chart of behaviors mentioned">
 </section>
 {% endif %}

@@ -34,7 +34,10 @@ hundreds, or analyze the 66 sample letters. The report shows:
 - letters to read by hand, with a CSV download of the full results
 
 The results are handled with pandas and the charts are drawn with Matplotlib. Each letter's
-library is read from the start of its file name (`denver_notice_01.pdf`), or from its folder.
+library is read from the letter itself: the first library name in it, usually the letterhead
+(`LIBRARY_NAMES` in `count_reasons.py`). So files can have any name, such as a patron's name.
+Only a letter that names no known library falls back to its file or folder name. Library
+names and reasons ignore capital letters, and each reason appears once in the report.
 
 ## Usage
 On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.

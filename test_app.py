@@ -76,14 +76,30 @@ def test_food_letters_are_flagged_for_review(sample_rows):
 
 @pytest.mark.parametrize("name, library", [
     ("denver_notice_01_2025-11-20.pdf", "denver"),
-    ("Mulit - mock/jcpl_notice_02.pdf", "jcpl"),
-    ("arapahoe/letter_001.pdf", "arapahoe"),          # file name isn't a library: use the folder
-    ("aurora - mock /notice.pdf", "aurora"),           # first word of the folder name
-    ("letters/mystery.pdf", "letters"),                # unknown library: the folder name
-    ("mystery.pdf", "mystery"),
+    ("Mulit - mock/JCPL_notice_02.pdf", "jcpl"),       # capitals don't matter
+    ("Arapahoe/letter_001.pdf", "arapahoe"),          # file name isn't a library: use the folder
+    ("aurora - mock /notice.pdf", "aurora"),           # a word of the folder name
+    ("Ban Letter for Pat (PITS 1234).pdf", "unknown"), # patron names are never taken as libraries
+    ("letters/mystery.pdf", "unknown"),
 ])
-def test_library_for(name, library):
-    assert app.library_for(name) == library
+def test_library_from_name(name, library):
+    assert app.library_from_name(name) == library
+
+
+def test_library_is_read_from_letter_text():
+    """Every sample letter's library is found from its text alone, with no help
+    from its folder or file name."""
+    for pdf in SAMPLE.rglob("*.pdf"):
+        assert cr.find_library(cr.get_text(pdf)) == pdf.parent.name, pdf.name
+
+
+@pytest.mark.parametrize("text, library", [
+    ("ARAPAHOE LIBRARIES ... Sheridan Library ... Englewood, CO 80112", "arapahoe"),
+    ("Boulder Public Library District | 1001 Arapahoe Ave.", "boulder"),  # street name isn't a library
+    ("Dear patron, you were rude.", "unknown"),
+])
+def test_find_library(text, library):
+    assert cr.find_library(text) == library
 
 
 # ---------------------------------------------------------------- statistics
@@ -93,14 +109,35 @@ def test_statistics_add_up(sample_rows):
     stats = app.statistics(df)
     assert stats["overview"]["Letters uploaded"] == 66
     assert stats["overview"]["Libraries"] == 12
-    # aurora has the most letters in the sample (30)
-    assert stats["by_library"].index[0] == "aurora"
+    # Aurora has the most letters in the sample (30)
+    assert stats["by_library"].index[0] == "Aurora"
     assert stats["by_library"]["letters"].sum() == 66
     # each counted letter has exactly one most serious reason
     assert stats["by_reason"]["letters"].sum() == stats["overview"]["Letters with a reason found"]
     assert stats["by_tier"].sum() == stats["overview"]["Letters with a reason found"]
     # common words and library names are left out of the word counts
     assert not set(stats["words"].index) & (app.STOPWORDS | set(cr.TEMPLATES))
+
+
+def test_no_reason_is_repeated(sample_rows):
+    """Each reason appears once in every table, ignoring capitals: "Inappropriate
+    Activities" (listed under two tiers) is one row, and "every reason mentioned"
+    uses the same reason names, not lowercase keyword groups like "threats"."""
+    stats = app.statistics(app.to_dataframe(sample_rows))
+    for names in (stats["by_reason"]["category"], stats["behaviors"].index,
+                  stats["crosstab"].columns, stats["by_library"].index):
+        lowered = [str(n).lower() for n in names]
+        assert len(lowered) == len(set(lowered)), list(names)
+    reasons = set(stats["by_reason"]["category"])
+    assert set(stats["behaviors"].index) <= set(app.CATEGORY_OF.values())
+    assert reasons <= set(stats["behaviors"].index)  # every most-serious reason was mentioned
+
+
+def test_library_names_ignore_capitals():
+    rows = [{"library": "Denver", "file": "a.pdf"}, {"library": "denver ", "file": "b.pdf"},
+            {"library": "DENVER", "file": "c.pdf"}]
+    df = app.to_dataframe(rows)
+    assert df["library"].unique().tolist() == ["Denver"]
 
 
 # ---------------------------------------------------------------- the web app
@@ -133,11 +170,21 @@ def test_zip_upload_skips_junk(client):
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "<b>2</b>Letters uploaded" in html
-    assert "denver" in html
+    assert "Denver" in html
+
+
+def test_upload_named_after_patron(client):
+    """A file named for a patron, like the real Arapahoe "Ban Letter for ..." files,
+    is credited to the library named inside the letter, not to the patron."""
+    denver = next((SAMPLE / "denver").glob("*.pdf")).read_bytes()
+    response = client.post("/analyze", data={"letters": (io.BytesIO(denver), "Ban Letter for Eloise.pdf")},
+                           content_type="multipart/form-data")
+    html = response.get_data(as_text=True)
+    assert "Denver" in html and "Eloise" not in html.split("Which libraries")[1].split("</section>")[0]
 
 
 def test_txt_upload_and_csv_download(client):
-    letter = b"Description of incident: You threatened to punch a staff member. Issued by: staff"
+    letter = b"Aurora Public Library. Description of incident: You threatened to punch a staff member. Issued by: staff"
     response = client.post("/analyze", data={"letters": (io.BytesIO(letter), "aurora_test.txt")},
                            content_type="multipart/form-data")
     html = response.get_data(as_text=True)

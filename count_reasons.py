@@ -68,6 +68,41 @@ TEMPLATES = {
     "westminster": [("INCIDENT REPORT", ["SCOPE:"])],
 }
 
+# How each library names itself in its letters (letterhead, signature, branch
+# names). find_library() reads a letter's text and picks the library whose name
+# appears FIRST, since the letterhead is at the top. Use full names, not one
+# word: "englewood" alone would also match Arapahoe's address in Englewood, CO.
+LIBRARY_NAMES = {
+    "anythink": ["anythink", "rangeview library district"],
+    "arapahoe": ["arapahoe library district", "arapahoe libraries",
+                 "castlewood library", "davies library", "eloise may library", "kelver library",
+                 "koelbel library", "sheridan library", "smoky hill library", "southglenn library"],
+    "aurora": ["aurora public library", "city of aurora"],
+    "bemis": ["bemis public library"],
+    "boulder": ["boulder public library"],
+    "denver": ["denver public library"],
+    "douglas": ["douglas county libraries"],
+    "englewood": ["englewood public library", "city of englewood"],
+    "jcpl": ["jefferson county public library"],
+    "longmont": ["longmont public library", "city of longmont"],
+    "louisville": ["louisville public library"],
+    "westminster": ["city of westminster", "westminster public library"],
+}
+NAME_PATTERNS = {library: re.compile("|".join(r"\b" + re.escape(name) + r"\b" for name in names))
+                 for library, names in LIBRARY_NAMES.items()}
+
+
+def find_library(text, fallback="unknown"):
+    """Return the library whose name appears first in a letter's text, or
+    `fallback` if no library in LIBRARY_NAMES is named."""
+    text = clean(text)
+    first = {}  # library -> where its name first appears
+    for library, names in NAME_PATTERNS.items():
+        match = names.search(text)
+        if match:
+            first[library] = match.start()
+    return min(first, key=first.get) if first else fallback
+
 # ======================================================================
 
 
@@ -188,18 +223,22 @@ RESULT_COLUMNS = (["library", "file", "letter", "note", "most serious reason"]
                   + list(KEYWORDS) + ["what happened"])
 
 
-def analyze_file(file, library, name=None):
+def analyze_file(file, library=None, name=None, fallback="unknown"):
     """Analyze one PDF or TXT file and return one result row (a dict) per letter in it.
 
-    file    -- path to the PDF or TXT file
-    library -- the library the letter came from; picks its layout in TEMPLATES
-    name    -- the file name to show in the results (defaults to the file's own name)
+    file     -- path to the PDF or TXT file
+    library  -- the library the letter came from; picks its layout in TEMPLATES.
+                None means: read the library's name from the letter itself
+    name     -- the file name to show in the results (defaults to the file's own name)
+    fallback -- the library to use if library is None and the letter names none
     """
     try:
         text = mark_censored(clean(get_text(file)))
     except Exception as error:  # a damaged or locked file
         print(f"Couldn't open {file}: {error}")
         text = ""
+    if library is None:
+        library = find_library(text, fallback)
 
     rows = []
     for number, description in enumerate(what_happened(text, library), start=1):
@@ -230,7 +269,8 @@ def analyze_folder(folder=LETTERS_FOLDER):
             continue
         for file in sorted(library_folder.rglob("*")):  # rglob also looks inside subfolders
             if file.suffix.lower() in (".pdf", ".txt"):
-                rows += analyze_file(file, library_folder.name, str(file.relative_to(library_folder)))
+                rows += analyze_file(file, library_folder.name.strip().lower(),  # "Denver" folder = "denver"
+                                     str(file.relative_to(library_folder)))
     return rows
 
 
