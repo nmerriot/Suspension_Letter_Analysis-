@@ -23,12 +23,13 @@ reason appears once in the report even where keywords.py lists it under two
 severity tiers.
 
 The site has five tabs: Analyze letters, Why it matters, Get the records (how
-to request suspension letters under public records laws), the Board, and How it
-works. Every uploaded letter is also saved to a private archive (archive.py)
-that only the administrator can open, at /admin, with the ADMIN_PASSWORD. The
-Board shows charts of everything in the archive and results people choose to
-post, as counts only: nothing that could identify a person. The pages
-themselves are in pages.py.
+to request suspension letters under public records laws), Community Findings,
+and How it works. Uploaded letters are deleted as soon as they are analyzed;
+only their counts (letters per library, reason, severity tier and month) are
+added to the running totals on Community Findings (findings.py), along with
+results people choose to share. Nothing kept can identify a person. The
+administrator can take down shared findings at /admin, with the ADMIN_PASSWORD.
+The pages themselves are in pages.py.
 """
 import base64
 import hmac
@@ -49,7 +50,7 @@ matplotlib.use("Agg")  # draw charts to image files, not to a window on screen
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 import pandas as pd
-from flask import Flask, Response, abort, redirect, render_template, request, send_file, session
+from flask import Flask, Response, abort, redirect, render_template, request, session
 from jinja2 import DictLoader
 from markupsafe import Markup
 from pygments import highlight
@@ -57,7 +58,7 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import PythonLexer
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-import archive  # the private archive of uploaded letters, and the board posts
+import findings  # the running totals and shared findings on the Community Findings tab
 import count_reasons as cr  # the keyword analysis: reads letters, finds reasons
 import pages  # the HTML pages and the text of the information tabs
 from keywords import SEVERITY
@@ -65,7 +66,8 @@ from keywords import SEVERITY
 # ============================== SETTINGS ==============================
 
 SAMPLE_FOLDER = Path(__file__).parent / "suspension_letters"  # the bundled mock letters
-# Where the archive is kept. On a server this must be a disk that survives restarts.
+# Where the Community Findings totals and shared findings are kept (one small
+# database file). On a server, only a disk that survives restarts keeps them.
 DATA_DIR = Path(os.environ.get("DATA_DIR") or Path(__file__).parent / "data")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")  # no password set: admin pages are off
 LETTER_TYPES = (".pdf", ".txt")       # file types that can hold a letter
@@ -73,7 +75,7 @@ MAX_UPLOAD_MB = 200                   # biggest upload accepted, all files toget
 TOP_WORDS = 25                        # how many frequent words to show
 TOP_PHRASES = 15                      # how many frequent two-word phrases to show
 KEEP_RUNS = 20                        # how many past reports stay available to download
-MIN_POST_LETTERS = 5                  # fewest letters (with a reason found) that can be posted to the board
+MIN_POST_LETTERS = 5                  # fewest letters (with a reason found) that can be shared as a finding
 LOGIN_TRIES = 5                       # wrong admin passwords allowed per visitor...
 LOGIN_WINDOW = 15 * 60                # ...in this many seconds
 
@@ -103,9 +105,15 @@ TIERS = list(dict.fromkeys(tier for _, tier, _ in SEVERITY))
 # reason names instead of mixing in the 30 lowercase keyword-group names.
 CATEGORY_OF = {group: category for category, _, groups in SEVERITY for group in groups}
 
+# Each reason's most serious tier, which picks its color in the charts
+# ("Inappropriate Activities" is listed under both Serious and Minor)
+TOP_TIER = {category: min((t for c, t, _ in SEVERITY if c == category), key=TIERS.index)
+            for category, _, _ in SEVERITY}
+
 # How library names are shown in the report (anything not listed is Title Cased)
 LIBRARY_LABELS = {"jcpl": "Jefferson County (JCPL)", "douglas": "Douglas County",
-                  "anythink": "Anythink (Adams County)", "bemis": "Bemis (Littleton)"}
+                  "anythink": "Anythink (Adams County)", "bemis": "Bemis (Littleton)",
+                  "arapahoe": "Arapahoe Libraries"}  # only named in the note that its letters were skipped
 
 # ======================================================================
 
@@ -121,7 +129,7 @@ if ON_RENDER:  # behind Render's proxy: read the visitor's real address from its
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 app.jinja_env.loader = DictLoader(pages.TEMPLATES)  # the pages live in pages.py
 
-archive.setup(DATA_DIR)
+findings.setup(DATA_DIR)
 
 # Finished reports, kept in memory for the download link and the "Share" form:
 # {run id: {"csv": csv text, "summary": public counts, "collection": fingerprint, "sample": bool}}
@@ -135,7 +143,7 @@ def library_from_name(name):
     fallback, used when the letter's text names no known library.
 
     "denver_notice_01.pdf"            -> "denver"   (start of the file name)
-    "Arapahoe/letter_001.pdf"         -> "arapahoe" (folder name; capitals don't matter)
+    "Denver/letter_001.pdf"           -> "denver"   (folder name; capitals don't matter)
     "Aurora - mock/notice.pdf"        -> "aurora"   (first word of the folder name)
     "Ban Letter for Pat.pdf"          -> "unknown"  (no library named)
     """
@@ -177,32 +185,35 @@ def save_uploads(files, folder):
     return letters
 
 
-def analyze_uploads(files, batch):
-    """Run the keyword analysis on uploaded letters, and save each new file to the
-    private archive. Returns (one row per letter, each file's fingerprint, how many
-    files were new to the archive)."""
-    rows, prints, added = [], [], 0
-    with tempfile.TemporaryDirectory() as folder:  # the upload copies are deleted when done
+def analyze_uploads(files):
+    """Run the keyword analysis on uploaded letters, and add the counts of letters
+    not counted before to the Community Findings totals. The uploaded files are
+    deleted when this ends. Letters from a library in EXCLUDED_LIBRARIES are
+    skipped: not analyzed, counted or fingerprinted. Returns (one row per letter,
+    each file's fingerprint, how many letters were added to the totals, how many
+    files were skipped)."""
+    rows, prints, by_file, skipped = [], [], [], 0
+    with tempfile.TemporaryDirectory() as folder:  # the uploaded files are deleted when done
         for path, name in save_uploads(files, folder):
             # library=None: read the library's name from the letter; the file name is the fallback
             letters = cr.analyze_file(path, None, PurePosixPath(name).name, fallback=library_from_name(name))
+            if not letters:  # from an excluded library: leave no trace of it
+                skipped += 1
+                continue
             rows += letters
-            sha = archive.fingerprint(path)
-            prints.append(sha)
-            if sha not in SAMPLE_PRINTS:  # the bundled mock letters are never archived
-                added += archive.save_file(path, name, batch, letter_facts(to_dataframe(letters)))
-    return rows, prints, added
+            prints.append(findings.fingerprint(path))
+            by_file.append((prints[-1], letters))
 
-
-def letter_facts(df):
-    """What the archive keeps about each letter in a DataFrame from to_dataframe()."""
-    def value(x):  # pandas marks blanks as NaN or NA; the database wants None
-        return None if pd.isna(x) else x
-    return [{"letter": int(row["letter"]), "library": row["library"], "status": row["status"],
-             "category": value(row["category"]), "tier": value(row["tier"]),
-             "date": row["date"].strftime("%Y-%m-%d") if pd.notna(row["date"]) else None,
-             "mentioned": list(row["mentioned"]), "what_happened": value(row["what happened"])}
-            for _, row in df.iterrows()]
+    with findings.LOCK:  # one upload at a time, so the same file is never counted twice
+        new = findings.not_counted_yet(prints) - SAMPLE_PRINTS  # the mock letters never count
+        new_prints, new_rows = [], []
+        for sha, letters in by_file:
+            if sha in new and sha not in new_prints:  # the same file twice in one upload counts once
+                new_prints.append(sha)
+                new_rows += letters
+        if new_rows:
+            findings.add(new_prints, public_summary(to_dataframe(new_rows)))
+    return rows, prints, len(new_rows), skipped
 
 
 # ---------------------------------------------------------------- analysis with pandas
@@ -217,8 +228,8 @@ def to_dataframe(rows):
     df.loc[df["most serious reason"].isna(), "status"] = "no keywords matched"
     df.loc[df["what happened"].isna(), "status"] = "set aside"
 
-    # Library names: ignore capital letters and stray spaces, so "Arapahoe" and
-    # "arapahoe " are one library, then show them nicely ("jcpl" -> "Jefferson County (JCPL)")
+    # Library names: ignore capital letters and stray spaces, so "Denver" and
+    # "denver " are one library, then show them nicely ("jcpl" -> "Jefferson County (JCPL)")
     df["library"] = df["library"].fillna("unknown").str.strip().str.lower().map(library_label)
 
     # "Threats (Severe)" -> category "Threats", tier "Severe"
@@ -321,7 +332,7 @@ def statistics(df):
 
 
 def public_summary(df):
-    """The numbers about a set of letters that are safe to show anyone, for the Board.
+    """The numbers about a set of letters that are safe to show anyone, on Community Findings.
 
     Counts only. Library and reason names come from fixed lists in count_reasons.py
     and keywords.py, never from a letter's own words, and dates are rounded to the
@@ -330,7 +341,6 @@ def public_summary(df):
     library, status, category, tier, date and mentioned."""
     counted = df[df["status"] == "counted"]
     reasons = counted["category"].value_counts()
-    tiers_seen = counted.groupby("category")["tier"].agg(set)
     months = pd.to_datetime(df["date"], errors="coerce").dropna().dt.to_period("M")
     mentioned = pd.Series([c for cats in df["mentioned"] for c in cats], dtype="object").value_counts()
     return {
@@ -338,8 +348,7 @@ def public_summary(df):
         "counted": int(len(counted)),
         "libraries": {library: int(n) for library, n in df["library"].value_counts().items()},
         "reasons": {reason: int(n) for reason, n in reasons.items()},
-        # each reason's most serious tier, for its color ("Inappropriate Activities" is in two)
-        "tier_of": {reason: next(t for t in TIERS if t in tiers_seen[reason]) for reason in reasons.index},
+        "tier_of": {reason: TOP_TIER.get(reason, TIERS[-1]) for reason in reasons.index},  # bar colors
         "tiers": {tier: int(n) for tier, n in counted["tier"].value_counts().reindex(TIERS, fill_value=0).items()},
         "mentioned": {reason: int(n) for reason, n in mentioned.items()},
         "months": {str(month): int(n) for month, n in months.value_counts().sort_index().items()},
@@ -469,7 +478,7 @@ def charts(stats):
 
 
 def summary_charts(summary):
-    """Charts for the Board, drawn from a public_summary() and nothing else. Returns {name: image}."""
+    """Charts for Community Findings, drawn from a public_summary() and nothing else. Returns {name: image}."""
     images = {}
     if summary["libraries"]:
         libraries = pd.Series(summary["libraries"])
@@ -493,8 +502,10 @@ SOURCE_FILES = [
     ("count_reasons.py", "Reads each letter, finds the incident description, matches keywords "
                          "and picks the most serious reason."),
     ("keywords.py", "The 30 behavior groups, their keywords, the context rules, and the severity tiers."),
-    ("app.py", "The web site: uploads, the pandas statistics, the Matplotlib charts, the Board and the admin pages."),
-    ("archive.py", "The private archive of uploaded letters and the Board's posts, kept in an SQLite database."),
+    ("app.py", "The web site: uploads, the pandas statistics, the Matplotlib charts, Community Findings "
+               "and the admin page."),
+    ("findings.py", "The running totals and shared findings on Community Findings: counts only, "
+                    "kept in an SQLite database."),
     ("pages.py", "The HTML pages, and the facts and sources on the Why it matters and Get the records tabs."),
     ("test_app.py", "Automated tests run on the 66 sample letters."),
 ]
@@ -522,15 +533,21 @@ LISTINGS = code_listings()  # built once when the app starts, not on every page 
 # ---------------------------------------------------------------- the sample letters
 
 def sample_files():
-    """The sample letter files bundled in suspension_letters/."""
+    """The sample letter files bundled in suspension_letters/ (none from an excluded library)."""
     if not SAMPLE_FOLDER.is_dir():
         return []
-    return [f for f in SAMPLE_FOLDER.rglob("*") if f.suffix.lower() in LETTER_TYPES]
+    return [f for f in SAMPLE_FOLDER.rglob("*") if f.suffix.lower() in LETTER_TYPES
+            and f.relative_to(SAMPLE_FOLDER).parts[0].lower() not in cr.EXCLUDED_LIBRARIES]
 
 
-# Fingerprints of the sample letters: if someone uploads them, they aren't archived,
+def sample_library_count():
+    """How many libraries the sample letters come from (one folder each)."""
+    return len({f.relative_to(SAMPLE_FOLDER).parts[0].lower() for f in sample_files()})
+
+
+# Fingerprints of the sample letters: if someone uploads them, they aren't counted,
 # so made-up letters never get mixed into the real totals.
-SAMPLE_PRINTS = {archive.fingerprint(f) for f in sample_files()}
+SAMPLE_PRINTS = {findings.fingerprint(f) for f in sample_files()}
 SAMPLE = {}  # the sample letters' analysis, made the first time it's needed
 
 
@@ -541,11 +558,13 @@ def sample_frame():
     return SAMPLE["df"]
 
 
-def ensure_example_post():
-    """Put the sample letters on the Board as a labeled example, so it's never empty."""
-    if sample_files() and not archive.has_example():
-        archive.add_post("Example post: the 66 sample letters", "12 Colorado library systems (made-up incidents)",
-                         "Project demo", public_summary(sample_frame()), "example", example=True)
+def ensure_example():
+    """Show the sample letters as a labeled example finding, so the page is never empty."""
+    if sample_files() and not findings.has_example():
+        df = sample_frame()
+        findings.add_post(f"Example: the {len(df)} sample letters",
+                          f"{df['library'].nunique()} Colorado library systems (made-up incidents)",
+                          "Project demo", public_summary(df), "example", example=True)
 
 
 # ---------------------------------------------------------------- pages
@@ -561,17 +580,29 @@ def analyze_page(**values):
     values.setdefault("stats", None)
     values.setdefault("images", {})
     return render_template("analyze.html", active="analyze", max_mb=MAX_UPLOAD_MB,
-                           sample_count=len(sample_files()), illustration=pages.ILLUSTRATION,
+                           sample_count=len(sample_files()), sample_libraries=sample_library_count(),
+                           illustration=pages.ILLUSTRATION,
                            min_post=MIN_POST_LETTERS, **values)
 
 
-def report(rows, prints=(), added=None, sample=False):
+def skipped_note(skipped):
+    """Explain letters left out because they are from an excluded library."""
+    if not skipped:
+        return None
+    names = " and ".join(library_label(library) for library in sorted(cr.EXCLUDED_LIBRARIES))
+    files = "1 file was" if skipped == 1 else f"{skipped} files were"
+    return (f"{files} skipped: this site leaves out letters from {names}, "
+            "so nothing from them is in this report or the totals.")
+
+
+def report(rows, prints=(), added=0, skipped=0, sample=False):
     """Build the report for a list of analysis rows.
 
-    prints -- fingerprints of the uploaded files (none for the sample letters)
-    added  -- how many of those files were new to the archive"""
+    prints  -- fingerprints of the uploaded files (none for the sample letters)
+    added   -- how many of the letters were new to the Community Findings totals
+    skipped -- how many files were left out because of EXCLUDED_LIBRARIES"""
     if not rows:
-        return analyze_page(error="No PDF or TXT letters were found in the upload.")
+        return analyze_page(error=skipped_note(skipped) or "No PDF or TXT letters were found in the upload.")
     df = to_dataframe(rows)
     stats = statistics(df)
 
@@ -579,14 +610,14 @@ def report(rows, prints=(), added=None, sample=False):
     run_id = uuid.uuid4().hex[:12]
     RUNS[run_id] = {"csv": df[cr.RESULT_COLUMNS].to_csv(index=False),
                     "summary": public_summary(df),
-                    "collection": archive.collection_fingerprint(prints) if prints else None,
+                    "collection": findings.collection_fingerprint(prints) if prints else None,
                     # uploading the sample letters counts as the sample, too
                     "sample": sample or set(prints) <= SAMPLE_PRINTS}
     while len(RUNS) > KEEP_RUNS:
         RUNS.popitem(last=False)
-    archived = None if sample else {"files": len(prints), "new": added}
+    counted = None if sample else {"letters": len(df), "new": added}
     return analyze_page(stats=stats, images=charts(stats), run_id=run_id, share=RUNS[run_id],
-                        summary=RUNS[run_id]["summary"], archived=archived)
+                        summary=RUNS[run_id]["summary"], counted=counted, skipped=skipped_note(skipped))
 
 
 @app.route("/")
@@ -597,20 +628,20 @@ def home():
 
 @app.route("/analyze", methods=["POST"])
 def analyze():
-    """Analyze the letters the user uploaded, and add them to the archive."""
+    """Analyze the letters the user uploaded, and add their counts to Community Findings."""
     files = [f for f in request.files.getlist("letters") if f.filename]
     if not files:
         return analyze_page(error="Choose one or more PDF, TXT or ZIP files first.")
     try:
-        rows, prints, added = analyze_uploads(files, batch=uuid.uuid4().hex[:12])
+        rows, prints, added, skipped = analyze_uploads(files)
     except zipfile.BadZipFile:
         return analyze_page(error="One of the ZIP files is damaged or isn't really a ZIP file.")
-    return report(rows, prints, added)
+    return report(rows, prints, added, skipped)
 
 
 @app.route("/sample", methods=["POST"])
 def sample():
-    """Analyze the bundled sample letters in suspension_letters/ (not archived)."""
+    """Analyze the bundled sample letters in suspension_letters/ (not counted in the totals)."""
     if not SAMPLE_FOLDER.is_dir():
         return analyze_page(error=f"The sample folder {SAMPLE_FOLDER} is missing.")
     return report(cr.analyze_folder(SAMPLE_FOLDER), sample=True)
@@ -638,59 +669,71 @@ def records():
                            states=pages.STATES, letters=pages.REQUEST_LETTERS)
 
 
-# ---------------------------------------------------------------- the Board
+# ---------------------------------------------------------------- Community Findings
 
-BOARD_CHARTS = {}  # the combined charts, kept until the archive changes
+FINDINGS_CHARTS = {}  # the charts of the running totals, kept until the totals change
+
+
+def totals_summary(totals):
+    """Put the running totals in the same shape as a public_summary(), for the charts."""
+    months = list(totals["months"])
+    return {"letters": totals["letters"], "counted": totals["counted"], "libraries": totals["libraries"],
+            "reasons": totals["reasons"], "mentioned": totals["mentioned"], "months": totals["months"],
+            "tier_of": {reason: TOP_TIER.get(reason, TIERS[-1]) for reason in totals["reasons"]},
+            "tiers": {tier: totals["tiers"].get(tier, 0) for tier in TIERS},
+            "first_month": pd.Period(months[0]).strftime("%b %Y") if months else None,
+            "last_month": pd.Period(months[-1]).strftime("%b %Y") if months else None}
 
 
 def combined_view():
-    """Totals and charts for everything in the archive. Until the first upload,
+    """Totals and charts for every letter uploaded so far. Until the first upload,
     a preview made from the sample letters, clearly labeled."""
-    letters = archive.public_letters()
-    preview = not letters
-    if preview:
-        df = sample_frame()
-    else:
-        df = pd.DataFrame(letters).rename(columns={"letter_date": "date"})
-    totals = archive.totals()
-    key = (preview, totals["letters"], totals["last"])
-    if BOARD_CHARTS.get("key") != key:  # redraw only when letters were added or removed
-        summary = public_summary(df)
-        BOARD_CHARTS.update(key=key, summary=summary, images=summary_charts(summary))
-    return {"preview": preview, "summary": BOARD_CHARTS["summary"], "images": BOARD_CHARTS["images"],
-            "uploads": 1 if preview else totals["uploads"]}
+    totals = findings.totals()
+    preview = totals["letters"] == 0
+    key = (preview, totals["letters"], totals["updated"])
+    if FINDINGS_CHARTS.get("key") != key:  # redraw only when the totals changed
+        summary = public_summary(sample_frame()) if preview else totals_summary(totals)
+        FINDINGS_CHARTS.update(key=key, summary=summary, images=summary_charts(summary))
+    return {"preview": preview, "summary": FINDINGS_CHARTS["summary"], "images": FINDINGS_CHARTS["images"],
+            "uploads": 1 if preview else totals["uploads"], "updated": totals["updated"]}
 
 
-def board_page(message=None, ok=False, status=200):
-    """The Board tab, with an optional message at the top."""
-    ensure_example_post()
-    return render_template("board.html", active="board", posts=archive.posts(), combined=combined_view(),
-                           message=message, message_ok=ok), status
+def findings_page(message=None, status=200):
+    """The Community Findings tab, with an optional message at the top."""
+    ensure_example()
+    return render_template("findings.html", active="findings", posts=findings.posts(),
+                           combined=combined_view(), message=message), status
+
+
+@app.route("/findings")
+def community_findings():
+    return findings_page()
 
 
 @app.route("/board")
-def board():
-    return board_page()
+def old_board_address():
+    """The tab used to be called the Board: send old links to its new address."""
+    return redirect("/findings", code=301)
 
 
-@app.route("/board/post", methods=["POST"])
+@app.route("/findings/share", methods=["POST"])
 def share():
-    """Post a report's public summary to the Board. The numbers come from the report
-    kept on the server, not from the form, so a post can't contain anything else."""
+    """Share a report's counts as a finding. The numbers come from the report kept
+    on the server, not from the form, so a finding can't contain anything else."""
     run = RUNS.get(request.form.get("run_id", ""))
     if run is None:
-        return board_page("That report has expired. Upload the letters again to post them.", status=404)
+        return findings_page("That report has expired. Upload the letters again to share them.", status=404)
     if run["sample"] or run["summary"]["counted"] < MIN_POST_LETTERS:
-        return board_page("Those results can't be posted.", status=400)
-    if not archive.clean_text(request.form.get("title"), 90):
-        return board_page("Give your post a title.", status=400)
-    # The post doesn't keep the per-month counts, only the first and last month
+        return findings_page("Those results can't be shared.", status=400)
+    if not findings.clean_text(request.form.get("title"), 90):
+        return findings_page("Give your finding a title.", status=400)
+    # A shared finding doesn't keep the per-month counts, only the first and last month
     summary = {key: value for key, value in run["summary"].items() if key != "months"}
-    number = archive.add_post(request.form.get("title"), request.form.get("place"),
-                              request.form.get("author"), summary, run["collection"])
+    number = findings.add_post(request.form.get("title"), request.form.get("place"),
+                               request.form.get("author"), summary, run["collection"])
     if number is None:
-        return board_page("These letters are already on the Board.", status=409)
-    return redirect(f"/board#post-{number}", code=303)
+        return findings_page("These letters were already shared.", status=409)
+    return redirect(f"/findings#post-{number}", code=303)
 
 
 # ---------------------------------------------------------------- How it works
@@ -732,11 +775,10 @@ def admin_only(view):
 
 @app.route("/admin")
 def admin():
-    """The administrator's view of the private archive (or the login form)."""
+    """The administrator's page: the totals, and shared findings to take down (or the login form)."""
     if not is_admin():
         return render_template("admin_login.html", active=None, enabled=bool(ADMIN_PASSWORD), error=None)
-    return render_template("admin.html", active=None, totals=archive.totals(), letters=archive.admin_letters(),
-                           posts=archive.posts(), data_dir=DATA_DIR,
+    return render_template("admin.html", active=None, totals=findings.totals(), posts=findings.posts(),
                            temporary=ON_RENDER and not os.environ.get("DATA_DIR"))
 
 
@@ -766,61 +808,18 @@ def admin_logout():
     return redirect("/", code=303)
 
 
-def safe_name(text):
-    """A file name with only safe characters, for names inside the ZIP download."""
-    return re.sub(r"[^\w.() -]", "_", str(text or "unknown"))[:120]
-
-
-@app.route("/admin/letters.zip")
-@admin_only
-def admin_zip():
-    """Every archived letter file in one ZIP, in a folder per library."""
-    bundle = tempfile.TemporaryFile()  # deleted when the download is done
-    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as zipped:
-        done = set()
-        for row in archive.admin_letters():
-            if row["sha256"] in done:  # a file holding several letters is listed once per letter
-                continue
-            done.add(row["sha256"])
-            path, original = archive.letter_file(row["sha256"])
-            if path is not None and path.exists():
-                name = PurePosixPath(original or path.name).name
-                zipped.write(path, f"{safe_name(row['library'])}/{row['sha256'][:8]}_{safe_name(name)}")
-    bundle.seek(0)
-    return send_file(bundle, mimetype="application/zip", as_attachment=True,
-                     download_name="suspension_letter_archive.zip")
-
-
-@app.route("/admin/letters.csv")
-@admin_only
-def admin_csv():
-    """Every archived letter's results in one CSV, including file names and incident text."""
-    table = pd.DataFrame(archive.admin_letters())
-    return Response(table.to_csv(index=False), mimetype="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=suspension_letter_archive.csv"})
-
-
-@app.route("/admin/letter/<sha>")
-@admin_only
-def admin_letter(sha):
-    """Download one archived letter file."""
-    path, original = archive.letter_file(sha)
-    if path is None or not path.exists():
-        abort(404)
-    return send_file(path, as_attachment=True, download_name=PurePosixPath(original or path.name).name)
-
-
-@app.route("/admin/letter/<sha>/delete", methods=["POST"])
-@admin_only
-def admin_delete_letter(sha):
-    archive.delete_file(sha)
-    return redirect("/admin", code=303)
-
-
 @app.route("/admin/post/<int:number>/delete", methods=["POST"])
 @admin_only
 def admin_delete_post(number):
-    archive.delete_post(number)
+    findings.delete_post(number)
+    return redirect("/admin", code=303)
+
+
+@app.route("/admin/start-over", methods=["POST"])
+@admin_only
+def admin_start_over():
+    """Clear the running totals, for example after test uploads. Shared findings stay."""
+    findings.start_over()
     return redirect("/admin", code=303)
 
 

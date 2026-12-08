@@ -21,10 +21,13 @@ the text around them, so you can check the results by hand.
 - **Censored words:** Words written with asterisks (f***) are still caught.
 - **Set-asides:** Scanned or unreadable files, and letters that don't match the template,
   are marked for manual review instead of being silently skipped.
+- **Excluded libraries:** Letters from a library in `EXCLUDED_LIBRARIES` (in
+  `count_reasons.py`) are skipped entirely: not analyzed, counted or kept. Arapahoe Libraries
+  is excluded; its names stay in `LIBRARY_NAMES` only so its letters are recognized and skipped.
 
 ## Web app
 `app.py` is a web page for analyzing letters in bulk. Upload PDF or TXT letters, or a ZIP of
-hundreds, or analyze the 66 sample letters. The report shows:
+hundreds, or analyze the 62 sample letters. The report shows:
 - which libraries have the most suspension letters, and each library's most common reason
 - the most serious reason per letter, and letters per severity tier
 - every behavior mentioned, since one letter often describes several
@@ -47,26 +50,30 @@ The site has five tabs:
 - **Get the records:** how to request suspension letters under the Colorado Open Records Act
   (CORA) and other states' public records laws, a request template that fills itself in, and
   who handles requests for each Colorado library in the sample.
-- **Board:** charts of every letter uploaded so far, and results people chose to post.
+- **Community Findings:** running totals and charts of every letter uploaded so far, and
+  results people chose to share. (The old `/board` address sends visitors here.)
 - **How it works:** each step, and the code of every Python file.
 
-## The archive, the Board and the admin pages
-Every uploaded letter is saved to a private archive (`archive.py`): the files themselves
-and an SQLite database, both in the `data/` folder (or `DATA_DIR`). A file is stored once,
-by its SHA-256 fingerprint, so uploading the same letters twice doesn't count them twice.
-The 66 sample letters are never archived.
+## Community Findings and the admin page
+Uploaded letters are not kept. Each upload is analyzed in a temporary folder that is deleted
+as soon as the analysis ends. Only counts are added to the running totals (`findings.py`, an
+SQLite database in the `data/` folder or `DATA_DIR`): letters per library, per reason, per
+severity tier and per month. To avoid counting the same letter twice, the site remembers
+each file's SHA-256 fingerprint, a code that can't be turned back into the letter. The sample
+letters are never counted. The report itself stays in the server's memory only so its CSV
+download and Share form work, until newer reports replace it or the site restarts.
 
-The public only ever sees counts. After an upload, the report offers to post the results
-to the Board: letters per library, per reason and per severity tier, and the first and last
-month. Library and reason names come from the project's fixed lists, never from a letter's
-own words. File names, letter text, flagged words and exact dates are left out, a post needs
-at least 5 letters, and the title is cleaned of email addresses, phone numbers and links.
+After an upload, the report also offers to share the results as a finding of their own:
+letters per library, per reason and per severity tier, and the first and last month.
+Library and reason names come from the project's fixed lists, never from a letter's own
+words. File names, letter text, flagged words and exact dates are left out, a shared finding
+needs at least 5 letters, and the title is cleaned of email addresses, phone numbers and links.
 
-The administrator can open everything at `/admin`: every letter, its original file name and
-incident description, and downloads of all letters (ZIP) and all results (CSV), plus delete
-buttons for letters and posts. Set the password with the `ADMIN_PASSWORD` environment
-variable; without one, the admin pages are off. `data/` is in `.gitignore`, so real letters
-are never committed.
+The administrator's page, `/admin`, shows the totals and the shared findings. There, the
+administrator can take down a shared finding, or start the totals over (after test uploads,
+for example). There are no letters to see or download, because none are kept. Set the password with
+the `ADMIN_PASSWORD` environment variable; without one, the admin page is off. `data/` is in
+`.gitignore`, so the totals are never committed.
 
 ## Usage
 On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
@@ -86,24 +93,24 @@ On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
    made a random one; you can replace it with your own.
 
 On the free plan the site sleeps after 15 minutes without visitors, so the first visit after
-that takes about a minute to load. **The free plan also erases the archive and the Board's
-posts** whenever the site restarts, redeploys or goes to sleep, because free services can't
-keep files. To keep them, switch the service to a paid instance with a persistent disk: the
+that takes about a minute to load. **The free plan also erases the Community Findings totals
+and shared findings** whenever the site restarts, redeploys or goes to sleep, because free
+services can't keep files. To keep them, switch the service to a paid instance with a persistent disk: the
 steps are in the comments in `render.yaml`. Anyone with the address can upload letters, so
 only upload letters that were obtained lawfully, such as through a public records request.
 
-To try the admin pages on your own computer:
+To try the admin page on your own computer:
 `ADMIN_PASSWORD=choose-one python app.py`, then open http://127.0.0.1:5050/admin
 
 ## Files
-- `app.py`: the web app (Flask, pandas, Matplotlib), the Board and the admin pages
-- `archive.py`: the private archive of uploaded letters and the Board's posts (SQLite)
+- `app.py`: the web app (Flask, pandas, Matplotlib), Community Findings and the admin page
+- `findings.py`: the Community Findings running totals and shared findings (SQLite); no letters are kept
 - `pages.py`: the HTML pages, and the facts and sources on the information tabs
 - `render.yaml`: settings for hosting the app on Render
 - `count_reasons.py`: reads letters and finds the reasons in each one
 - `keywords.py`: the behavior groups, their keywords and severity tiers
 - `test_app.py`: tests, run on the sample letters
-- `suspension_letters/`: 66 mock letters from 12 Colorado library systems (fictional incidents)
+- `suspension_letters/`: 62 mock letters from 11 Colorado library systems (fictional incidents)
 - `sample_results.csv`: the analysis of the sample letters, one row per letter
 
 ## Limitations

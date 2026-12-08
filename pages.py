@@ -14,7 +14,7 @@ NAV = [
     ("analyze", "/", "Analyze letters", "green"),
     ("why", "/why", "Why it matters", "coral"),
     ("records", "/records", "Get the records", "amber"),
-    ("board", "/board", "Board", "teal"),
+    ("findings", "/findings", "Community Findings", "teal"),
     ("how", "/how", "How it works", "violet"),
 ]
 
@@ -114,9 +114,6 @@ COLORADO_CONTACTS = [
     {"library": "Anythink Libraries (Adams County)", "who": "Anythink Libraries",
      "how": "Online open records request", "url": "https://www.anythinklibraries.org/open-records-request/",
      "note": "Requests after 3 p.m. count as received the next working day."},
-    {"library": "Arapahoe Libraries", "who": "Arapahoe Library District",
-     "how": "The district's CORA policy (PDF) names its records custodian", "url": "https://arapahoelibraries.org/wp-content/uploads/sites/28/2016/07/cora_policy_00126871.pdf",
-     "note": "A library district, so it answers requests itself, not through a city."},
     {"library": "Aurora Public Library", "who": "City of Aurora, City Clerk",
      "how": "NextRequest online portal", "url": "https://www.auroragov.org/city_hall/public_records",
      "note": "Name the library in the request: the portal serves every city department."},
@@ -435,7 +432,7 @@ LAYOUT = """<!DOCTYPE html>
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
   .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
-  /* board posts */
+  /* shared findings */
   .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
   .post { background: #0e1d18; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
   .post.example { border-style: dashed; }
@@ -493,8 +490,8 @@ LAYOUT = """<!DOCTYPE html>
   <a href="/how">Read the code</a> &middot; <a href="/admin">Admin</a></footer>
 </body></html>"""
 
-# A board post, and the small bar lists inside it. Used on the Board and in the
-# "Share" preview on the report, so the preview shows exactly what gets posted.
+# A shared finding, and the small bar lists inside it. Used on Community Findings
+# and in the "Share" preview on the report, so the preview shows exactly what gets shared.
 MACROS = """
 {% macro bars(counts, n, tier_of=None) %}
 {% set top = (counts.values()|list|max) if counts else 1 %}
@@ -535,14 +532,14 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
     <span class="eyebrow">Library patron conduct analytics</span>
     <h1>Why are patrons <span class="glow">suspended</span> from public libraries?</h1>
     <p>Upload suspension and ban letters, by the hundreds, and get a report on the reasons behind them and
-       which libraries issue the most. Every upload joins a growing archive, and the
-       <a href="/board">Board</a> shows what everyone has found.</p>
+       which libraries issue the most. Every upload adds to the running totals on
+       <a href="/findings">Community Findings</a>, which shows what everyone has found.</p>
     <div class="chips">
       <span class="chip"><i style="background: var(--green)"></i>Reads PDF &amp; TXT letters</span>
       <span class="chip"><i style="background: var(--teal)"></i>30 behavior groups</span>
       <span class="chip"><i style="background: var(--amber)"></i>Severity tiers</span>
       <span class="chip"><i style="background: var(--violet)"></i>Word frequency</span>
-      <span class="chip"><i style="background: var(--coral)"></i>Public board, private archive</span>
+      <span class="chip"><i style="background: var(--coral)"></i>Counts kept, letters deleted</span>
     </div>
     <a class="navlink" href="/records">No letters yet? Learn how to request them &rarr;</a>
   </div>
@@ -560,13 +557,14 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
     </div>
     <button class="button" type="submit">Analyze uploaded letters</button>
   </form>
-  <p class="notice" style="margin-top: 14px"><b>Where your letters go:</b> uploaded letters are saved to the project's
-   private archive, which only the site's administrator can open, and are counted in the combined charts on the
-   <a href="/board">Board</a>. Nothing that could identify a person (names, file names, letter text, exact dates) is
-   ever shown publicly. Upload only letters you obtained lawfully, for example through a public records request.</p>
+  <p class="notice" style="margin-top: 14px"><b>What happens to your letters:</b> they are analyzed, then deleted right
+   away. Nothing is saved from them except counts (letters per library, reason, severity tier and month), which are
+   added to the totals on <a href="/findings">Community Findings</a>. Your report is held in the server's memory only
+   so the CSV download and the Share form work, until newer reports replace it or the site restarts. Upload only
+   letters you obtained lawfully, for example through a public records request.</p>
   <form action="/sample" method="post" class="row">
     <button class="button secondary" type="submit">Analyze the {{ sample_count }} sample letters</button>
-    <span class="muted">66 mock letters from 12 Colorado library systems (not saved to the archive)</span>
+    <span class="muted">Mock letters from {{ sample_libraries }} Colorado library systems (never added to the totals)</span>
   </form>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
 </section>
@@ -577,9 +575,14 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
   <div class="cards">{% for label, value in stats.overview.items() %}<div class="card"><b>{{ value }}</b>{{ label }}</div>{% endfor %}</div>
   <p class="muted">Each letter is counted once, under its most serious reason, using the Severe / Serious / Minor
   tiers in keywords.py. Only the incident description is searched for libraries with a known letter layout.</p>
-  {% if archived %}<p class="good">{{ archived.new }} new {{ "file was" if archived.new == 1 else "files were" }} added to the private archive{% if archived.files - archived.new %}; {{ archived.files - archived.new }} {{ "was" if archived.files - archived.new == 1 else "were" }} already there or {{ "is a sample letter" if archived.files - archived.new == 1 else "are sample letters" }}{% endif %}.</p>{% endif %}
+  {% if counted %}{% set old = counted.letters - counted.new %}<p class="good">{% if counted.new %}{{ counted.new }}
+  {{ "letter was" if counted.new == 1 else "letters were" }} added to the <a href="/findings">Community Findings</a>
+  totals{% else %}Nothing new was added to the <a href="/findings">Community Findings</a> totals{% endif %}{% if old %};
+  {{ old }} {{ "was" if old == 1 else "were" }} already counted or {{ "is a sample letter" if old == 1 else "are sample letters" }}{% endif %}.
+  The uploaded files have been deleted.</p>{% endif %}
+  {% if skipped %}<p class="notice">{{ skipped }}</p>{% endif %}
   <a class="download" href="/download/{{ run_id }}.csv">&#8595; Download the full results (CSV, one row per letter)</a>
-  <a class="download" href="#share" style="color: var(--teal); border-color: #1d5c62">&#9733; Share these results on the Board</a>
+  <a class="download" href="#share" style="color: var(--teal); border-color: #1d5c62">&#9733; Share these results on Community Findings</a>
 </section>
 
 <section style="--accent: var(--green)">
@@ -644,20 +647,22 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
 {% endif %}
 
 <section style="--accent: var(--teal)" id="share">
-  <h2><span class="dot"></span>Share these results on the Board</h2>
+  <h2><span class="dot"></span>Share these results on Community Findings</h2>
+  <p class="muted">The totals on Community Findings already include these letters. Sharing also shows this upload
+  as its own finding, with your title, so others can see what one library or collection looks like.</p>
   {% if share.sample %}
-    <p class="muted">These are the made-up sample letters, so they can't be posted. The <a href="/board">Board</a>
-    already shows them as its example post.</p>
+    <p class="muted">These are the made-up sample letters, so they can't be shared.
+    <a href="/findings">Community Findings</a> already shows them as its example.</p>
   {% elif summary.counted < min_post %}
-    <p class="muted">At least {{ min_post }} letters with a reason found are needed to post, so that a small group of
+    <p class="muted">At least {{ min_post }} letters with a reason found are needed to share, so that a small group of
     letters can't point to anyone. This upload has {{ summary.counted }}.</p>
   {% else %}
-    <p>Posting publishes <b>only the numbers shown in this preview</b>: how many letters, which libraries, which
-    reasons and tiers, and the months they span. No names, letter text, file names or exact dates are posted.
+    <p>Sharing publishes <b>only the numbers shown in this preview</b>: how many letters, which libraries, which
+    reasons and tiers, and the months they span. No names, letter text, file names or exact dates are shared.
     Please don't put anyone's name in the title.</p>
     <div class="two">
-      <div><h4>Preview of your post</h4>{{ post_card({"title": "Your title", "place": "", "author": "", "summary": summary, "example": 0, "id": "preview"}) }}</div>
-      <form method="post" action="/board/post">
+      <div><h4>Preview of what will be shared</h4>{{ post_card({"title": "Your title", "place": "", "author": "", "summary": summary, "example": 0, "id": "preview"}) }}</div>
+      <form method="post" action="/findings/share">
         <input type="hidden" name="run_id" value="{{ run_id }}">
         <label for="title">Title (required)</label>
         <input type="text" id="title" name="title" maxlength="90" required placeholder="e.g. Denver Public Library letters, 2024&ndash;2025">
@@ -665,7 +670,7 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
         <input type="text" id="place" name="place" maxlength="90" placeholder="e.g. Denver, Colorado">
         <label for="author">Your name or nickname (optional; leave blank to post as Anonymous)</label>
         <input type="text" id="author" name="author" maxlength="40">
-        <div class="row"><button class="button" type="submit">Post to the Board</button></div>
+        <div class="row"><button class="button" type="submit">Share on Community Findings</button></div>
       </form>
     </div>
   {% endif %}
@@ -790,7 +795,7 @@ RECORDS = """{% extends "layout.html" %}
   <h1>The data exists. <span class="glow">Ask for it.</span></h1>
   <p class="lead">Suspension letters sit in library files across Colorado and the country, and public records laws
   give anyone the right to ask for them. This site is a call to action: request your library's suspension letters,
-  upload them here, and they join the archive and the charts on the <a href="/board">Board</a>. The more libraries
+  upload them here, and their counts join the totals on <a href="/findings">Community Findings</a>. The more libraries
   people request from, the clearer the picture gets.</p>
 </header>
 <main>
@@ -846,7 +851,7 @@ RECORDS = """{% extends "layout.html" %}
     <div class="step"><span class="num">2</span><b>Send the request</b>Fill in the template below and send it by email or through the library's form.</div>
     <div class="step"><span class="num">3</span><b>Follow up</b>No answer in 3 working days (Colorado)? Send a polite reminder with the date you sent it.</div>
     <div class="step"><span class="num">4</span><b>Work it out</b>Answer questions, approve or narrow the fee estimate, accept redactions.</div>
-    <div class="step"><span class="num">5</span><b>Upload &amp; post</b><a href="/">Upload the letters</a>, then share your results on the <a href="/board">Board</a>.</div>
+    <div class="step"><span class="num">5</span><b>Upload &amp; share</b><a href="/">Upload the letters</a>, then share your results on <a href="/findings">Community Findings</a>.</div>
   </div>
 </section>
 
@@ -904,9 +909,9 @@ RECORDS = """{% extends "layout.html" %}
 </section>
 
 <section class="cta" style="--accent: var(--teal)">
-  <div><h2>Got letters back?</h2><p>Upload them to see the report, then post the results to the Board so others can see
-  what you found. Every upload adds to the archive.</p></div>
-  <div class="row" style="margin: 0"><a class="button" href="/">Upload letters</a><a class="button secondary" href="/board">See the Board</a></div>
+  <div><h2>Got letters back?</h2><p>Upload them to see the report. Their counts are added to the totals on Community
+  Findings, and you can share your results there so others can see what you found.</p></div>
+  <div class="row" style="margin: 0"><a class="button" href="/">Upload letters</a><a class="button secondary" href="/findings">See Community Findings</a></div>
 </section>
 </main>
 <script>
@@ -931,33 +936,35 @@ RECORDS = """{% extends "layout.html" %}
 </script>
 {% endblock %}"""
 
-BOARD = """{% extends "layout.html" %}{% from "macros.html" import post_card with context %}
-{% block title %}Board{% endblock %}
+FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card with context %}
+{% block title %}Community Findings{% endblock %}
 {% block body %}
 <header class="pagehead" style="--accent: var(--teal)">
-  <span class="eyebrow">The Board</span>
-  <h1>What people are finding <span class="glow">in their letters</span></h1>
-  <p class="lead">Results shared by people who uploaded suspension letters, and charts of everything uploaded so far.
-  Everything here is counts only: no names, no letter text, no file names, no exact dates.</p>
+  <span class="eyebrow">Community Findings</span>
+  <h1>What everyone's letters <span class="glow">add up to</span></h1>
+  <p class="lead">Running totals from every suspension letter uploaded to this site, and findings people chose to
+  share. Letters are deleted as soon as they're analyzed: only their counts are added here. No names, letter text,
+  file names or exact dates are kept.</p>
 </header>
 <main>
-{% if message %}<p class="{{ 'good' if message_ok else 'error' }}">{{ message }}</p>{% endif %}
+{% if message %}<p class="error">{{ message }}</p>{% endif %}
 
 <section class="cta" style="--accent: var(--amber)">
   <div><h2>Help build the picture</h2>
   <p>Every collection of letters makes these numbers more complete. Don't have letters yet? Public records laws let
-  you request them: the next tab shows how, with a request template and who to send it to.</p></div>
+  you request them: the Get the records tab shows how, with a request template and who to send it to.</p></div>
   <div class="row" style="margin: 0"><a class="button amber" href="/records">Get the records</a><a class="button" href="/">Upload letters</a></div>
 </section>
 
+{% set s = combined.summary %}
 <section style="--accent: var(--teal)">
-  <h2><span class="dot"></span>Everything uploaded so far</h2>
-  {% if combined.preview %}<p class="notice">Nobody has uploaded letters yet, so this is a preview made from the 66
-  made-up sample letters. Real numbers replace it with the first upload.</p>{% endif %}
-  {% set s = combined.summary %}
+  <h2><span class="dot"></span>All letters so far</h2>
+  {% if combined.preview %}<p class="notice">Nobody has uploaded letters yet, so this is a preview made from the
+  {{ s.letters }} made-up sample letters. Real numbers replace it with the first upload.</p>
+  {% elif combined.updated %}<p class="muted">Last updated {{ combined.updated[:10] }}.</p>{% endif %}
   <div class="cards">
     <div class="card"><b>{{ s.letters }}</b>letters</div>
-    <div class="card"><b>{{ s.libraries|length }}</b>libraries</div>
+    <div class="card"><b>{{ s.libraries|length }}</b>{{ "library" if s.libraries|length == 1 else "libraries" }}</div>
     <div class="card"><b>{{ combined.uploads }}</b>{{ "upload" if combined.uploads == 1 else "uploads" }}</div>
     <div class="card"><b>{{ (s.reasons|list|first) or "-" }}</b>most common reason</div>
     <div class="card"><b>{{ s.tiers.get("Severe", 0) }}</b>letters for Severe behavior</div>
@@ -972,13 +979,16 @@ BOARD = """{% extends "layout.html" %}{% from "macros.html" import post_card wit
     <div>{% if combined.images.month %}<h3>Letters per month</h3><img class="chart" src="{{ combined.images.month }}" alt="Line chart of letters per month">{% endif %}</div>
   </div>
   {% endif %}
-  <p class="muted">The letters themselves are kept in a private archive that only the site's administrator can open.
-  This section shows totals and nothing else.</p>
+  <p class="muted">How these totals are kept: when letters are uploaded, the site analyzes them, adds their counts here
+  (letters per library, reason, severity tier and month) and deletes the files. It remembers only a fingerprint of
+  each file, a code that can't be turned back into the letter, so the same letter is never counted twice. The
+  sample letters are never counted.</p>
 </section>
 
 <section style="--accent: var(--green)">
-  <h2><span class="dot"></span>Posts ({{ posts|length }})</h2>
-  <p class="muted">Posted from the report page after an upload. Each collection of letters can be posted once.</p>
+  <h2><span class="dot"></span>Shared findings ({{ posts|length }})</h2>
+  <p class="muted">Shared from the report page by the person who uploaded the letters, so you can see what one library
+  or collection looks like. Each collection of letters can be shared once.</p>
   <div class="posts">{% for p in posts %}{{ post_card(p) }}{% endfor %}</div>
 </section>
 </main>
@@ -1010,8 +1020,8 @@ HOW = """{% extends "layout.html" %}
     <div class="step"><span class="num">4</span><b>Match keywords</b>Regular expressions find the 30 behavior groups, with context rules. <code>reasons_in()</code></div>
     <div class="step"><span class="num">5</span><b>Rank severity</b>Each letter counts once, under its most serious reason. <code>most_serious()</code></div>
     <div class="step"><span class="num">6</span><b>Analyze &amp; chart</b>pandas builds the statistics; Matplotlib draws the charts. <code>statistics()</code>, <code>charts()</code></div>
-    <div class="step"><span class="num">7</span><b>Archive</b>Each new file is saved once (by its fingerprint) to the private archive. <code>save_file()</code></div>
-    <div class="step"><span class="num">8</span><b>Share safely</b>Only counts reach the Board: no names, text or exact dates. <code>public_summary()</code></div>
+    <div class="step"><span class="num">7</span><b>Count, then delete</b>Each new letter's counts join the Community Findings totals; the files are deleted. <code>findings.add()</code></div>
+    <div class="step"><span class="num">8</span><b>Share safely</b>Only counts are kept or shared: no names, text or exact dates. <code>public_summary()</code></div>
   </div>
 </section>
 <section style="--accent: var(--green)">
@@ -1035,7 +1045,7 @@ ADMIN_LOGIN = """{% extends "layout.html" %}
 {% block body %}
 <header class="pagehead" style="--accent: var(--violet)">
   <span class="eyebrow">Administrator</span>
-  <h1>The private archive</h1>
+  <h1>Community Findings: admin</h1>
 </header>
 <main>
 <section style="--accent: var(--violet); max-width: 520px">
@@ -1059,53 +1069,43 @@ ADMIN = """{% extends "layout.html" %}
 {% block body %}
 <header class="pagehead" style="--accent: var(--violet)">
   <span class="eyebrow">Administrator</span>
-  <h1>The private archive</h1>
-  <p class="lead">Every letter uploaded to the site, with its original file name and incident description. Only you
-  can see this page. The public only sees the totals on the Board.</p>
+  <h1>Community Findings: admin</h1>
+  <p class="lead">The running totals and the shared findings. No letters are kept, so there are none to see here:
+  each upload is deleted as soon as its counts are added.</p>
   <form method="post" action="/admin/logout"><button class="button secondary small" type="submit">Log out</button></form>
 </header>
 <main>
-{% if temporary %}<p class="error">This archive is on temporary storage ({{ data_dir }}). On Render's free plan it is
-erased whenever the site restarts, redeploys or goes to sleep. Download what you need, or move to a paid instance with a
+{% if temporary %}<p class="error">The totals and shared findings are on temporary storage. On Render's free plan they
+are erased whenever the site restarts, redeploys or goes to sleep. To keep them, move to a paid instance with a
 persistent disk (see README.md).</p>{% endif %}
 
 <section style="--accent: var(--violet)">
   <h2><span class="dot"></span>Totals</h2>
   <div class="cards">
-    <div class="card"><b>{{ totals.files }}</b>files</div>
-    <div class="card"><b>{{ totals.letters }}</b>letters</div>
-    <div class="card"><b>{{ totals.uploads }}</b>uploads</div>
-    <div class="card"><b>{{ posts|length }}</b>board posts</div>
+    <div class="card"><b>{{ totals.letters }}</b>letters counted</div>
+    <div class="card"><b>{{ totals.uploads }}</b>{{ "upload" if totals.uploads == 1 else "uploads" }}</div>
+    <div class="card"><b>{{ totals.libraries|length }}</b>{{ "library" if totals.libraries|length == 1 else "libraries" }}</div>
+    <div class="card"><b>{{ posts|length }}</b>{{ "shared finding" if posts|length == 1 else "shared findings" }}</div>
   </div>
-  <a class="download" href="/admin/letters.zip">&#8595; Download every letter (ZIP)</a>
-  <a class="download" href="/admin/letters.csv">&#8595; Download every result (CSV)</a>
+  <p class="muted">{% if totals.updated %}Last updated {{ totals.updated[:16]|replace("T", " ") }}.{% else %}Nothing has been uploaded yet.{% endif %}</p>
+  <form method="post" action="/admin/start-over"
+        onsubmit="return confirm('Set every total back to zero? Shared findings stay. This cannot be undone.')">
+    <button class="button danger small" type="submit">Start the totals over</button>
+    <span class="muted small">For example after test uploads. Shared findings are not touched.</span>
+  </form>
 </section>
 
 <section style="--accent: var(--teal)">
-  <h2><span class="dot"></span>Board posts</h2>
+  <h2><span class="dot"></span>Shared findings</h2>
   {% if posts %}<div class="scroll"><table>
-    <thead><tr><th>Posted</th><th>Title</th><th>From</th><th>By</th><th>Letters</th><th></th></tr></thead>
+    <thead><tr><th>Shared</th><th>Title</th><th>From</th><th>By</th><th>Letters</th><th></th></tr></thead>
     <tbody>{% for p in posts %}
       <tr><td>{{ p.created_at[:16]|replace("T", " ") }}</td><td>{{ p.title }}{% if p.example %} <span class="badge">example</span>{% endif %}</td>
           <td>{{ p.place }}</td><td>{{ p.author or "Anonymous" }}</td><td>{{ p.summary.letters }}</td>
           <td>{% if p.example %}<span class="muted small">always shown</span>{% else %}
-              <form method="post" action="/admin/post/{{ p.id }}/delete" onsubmit="return confirm('Take this post off the Board?')">
+              <form method="post" action="/admin/post/{{ p.id }}/delete" onsubmit="return confirm('Take this finding off Community Findings?')">
               <button class="button danger small" type="submit">Delete</button></form>{% endif %}</td></tr>{% endfor %}
-    </tbody></table></div>{% else %}<p class="muted">No posts yet.</p>{% endif %}
-</section>
-
-<section style="--accent: var(--green)">
-  <h2><span class="dot"></span>Letters ({{ letters|length }})</h2>
-  {% if letters %}<div class="scroll tall"><table>
-    <thead><tr><th>Uploaded</th><th>File</th><th>#</th><th>Library</th><th>Most serious reason</th><th>Status</th><th>What happened</th><th></th></tr></thead>
-    <tbody>{% for x in letters %}
-      <tr><td>{{ x.uploaded_at[:16]|replace("T", " ") }}</td>
-          <td><a href="/admin/letter/{{ x.sha256 }}">{{ x.original_name }}</a></td><td>{{ x.letter }}</td>
-          <td>{{ x.library }}</td><td>{{ x.category or "" }}{% if x.tier %} ({{ x.tier }}){% endif %}</td><td>{{ x.status }}</td>
-          <td class="muted small">{{ (x.what_happened or "")|truncate(220) }}</td>
-          <td><form method="post" action="/admin/letter/{{ x.sha256 }}/delete" onsubmit="return confirm('Delete this file and its letters from the archive?')">
-              <button class="button danger small" type="submit">Delete</button></form></td></tr>{% endfor %}
-    </tbody></table></div>{% else %}<p class="muted">The archive is empty.</p>{% endif %}
+    </tbody></table></div>{% else %}<p class="muted">Nothing shared yet.</p>{% endif %}
 </section>
 </main>
 {% endblock %}"""
@@ -1113,6 +1113,6 @@ persistent disk (see README.md).</p>{% endif %}
 # Every template, by the name app.py asks for
 TEMPLATES = {
     "layout.html": LAYOUT, "macros.html": MACROS, "analyze.html": ANALYZE, "why.html": WHY,
-    "records.html": RECORDS, "board.html": BOARD, "how.html": HOW,
+    "records.html": RECORDS, "findings.html": FINDINGS, "how.html": HOW,
     "admin_login.html": ADMIN_LOGIN, "admin.html": ADMIN,
 }

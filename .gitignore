@@ -1,5 +1,5 @@
-# The private archive of uploaded letters: real letters can name patrons,
-# so it must never be committed.
+# The app's data folder (Community Findings totals). Never commit it, or any
+# real letters: they can name patrons.
 data/
 
 .venv/

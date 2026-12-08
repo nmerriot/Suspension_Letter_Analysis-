@@ -5,7 +5,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    # One worker: reports waiting to be posted are kept in that worker's memory
+    # One worker: reports waiting to be shared are kept in that worker's memory
     startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 180
     envVars:
       - key: PYTHON_VERSION
@@ -20,12 +20,13 @@ services:
       # With a disk (see below), also remove the # from these two lines:
       # - key: DATA_DIR
       #   value: /var/data
-    # The archive of uploaded letters and the Board's posts are files on disk.
+    # The Community Findings totals and shared findings are a file on disk
+    # (uploaded letters themselves are never kept).
     # On the free plan Render erases them whenever the site restarts, redeploys
     # or goes to sleep. To keep them, change "plan: free" above to
     # "plan: starter" (paid), and remove the # from the four lines below and
     # from the two DATA_DIR lines above.
     # disk:
-    #   name: archive
+    #   name: findings
     #   mountPath: /var/data
     #   sizeGB: 1

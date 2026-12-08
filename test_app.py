@@ -2,26 +2,29 @@
 test_app.py: tests for the suspension letter analysis and the web app.
 
 Run them from this folder with:   python -m pytest -v
-They use the 66 mock letters in suspension_letters/ as test data.
+They use the mock letters in suspension_letters/ as test data.
 """
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import time
 import zipfile
 
 import pytest
 
-# Keep the tests' archive out of the project folder (set before app is imported)
-os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="letter-archive-test-")
+# Keep the tests' totals out of the project folder (set before app is imported)
+os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="letter-findings-test-")
 
 import app
-import archive
 import count_reasons as cr
+import findings
 import pages
 
 SAMPLE = app.SAMPLE_FOLDER
+SAMPLE_LETTERS = 62    # mock letters in suspension_letters/
+SAMPLE_LIBRARIES = 11  # one folder per library
 PASSWORD = "test-password"
 
 
@@ -38,17 +41,17 @@ def client():
 
 
 @pytest.fixture(autouse=True)
-def empty_archive(tmp_path, monkeypatch):
-    """Every test starts with an empty archive of its own, and a known admin password."""
-    archive.setup(tmp_path)
-    app.BOARD_CHARTS.clear()
+def empty_totals(tmp_path, monkeypatch):
+    """Every test starts with empty Community Findings of its own, and a known admin password."""
+    findings.setup(tmp_path)
+    app.FINDINGS_CHARTS.clear()
     app.FAILED_LOGINS.clear()
     monkeypatch.setattr(app, "ADMIN_PASSWORD", PASSWORD)
 
 
 def txt_letters(count, patron="Jordan Q. Patron"):
-    """`count` made-up TXT letters (not sample letters, so they get archived). Each file
-    name and letter names a patron, to check that the name never reaches the Board."""
+    """`count` made-up TXT letters (not sample letters, so they are counted). Each file
+    name and letter names a patron, to check that the name is never kept or shown."""
     acts = ["threatened to punch a staff member", "was intoxicated and yelling at staff",
             "stole a laptop from the desk", "was smoking in the restroom", "pushed another patron down",
             "brought a knife into the building", "was sleeping in the stacks", "yelled profanity at a librarian"]
@@ -66,6 +69,18 @@ def run_id_of(html):
     return html.split('name="run_id" value="')[1].split('"')[0]
 
 
+def arapahoe_letters(count):
+    """`count` made-up TXT letters on Arapahoe Libraries letterhead, which the site skips."""
+    return [(io.BytesIO(f"Arapahoe Libraries\nSmoky Hill Library\nOn May {i + 1}, 2026 a patron "
+                        f"threatened staff.".encode()), f"notice_{i}.txt") for i in range(count)]
+
+
+def everything_stored():
+    """Every value in the Community Findings database, as one string."""
+    with sqlite3.connect(findings.FOLDER / "findings.sqlite3") as db:
+        return "\n".join(db.iterdump())
+
+
 def zip_of(files):
     """Build a ZIP file in memory from {name inside the zip: bytes}."""
     buffer = io.BytesIO()
@@ -79,11 +94,12 @@ def zip_of(files):
 # ---------------------------------------------------------------- the analysis
 
 def test_every_sample_letter_is_read(sample_rows):
-    """All 66 sample letters are found, and every one has a layout in TEMPLATES,
+    """All the sample letters are found, and every one has a layout in TEMPLATES,
     so only its incident description is searched (none set aside)."""
-    assert len(sample_rows) == 66
+    assert len(sample_rows) == len(app.sample_files()) == SAMPLE_LETTERS
     assert all("what happened" in row for row in sample_rows)
     assert {row["library"] for row in sample_rows} <= set(cr.TEMPLATES)
+    assert app.sample_library_count() == SAMPLE_LIBRARIES
 
 
 def test_template_wording_is_not_counted(sample_rows):
@@ -99,11 +115,17 @@ def test_known_letter_gets_the_right_reason(sample_rows):
     assert row["most serious reason"] == "Property Damage (Severe)"
 
 
-def test_mock_arapahoe_letters_use_second_layout(sample_rows):
-    """Arapahoe has two layouts; the 2026 mock notices match the second one."""
-    arapahoe = [r for r in sample_rows if r["library"] == "arapahoe"]
-    assert len(arapahoe) == 4
-    assert all(r["what happened"].startswith("on ") for r in arapahoe)
+def test_arapahoe_is_left_out(sample_rows, tmp_path):
+    """Arapahoe Libraries is excluded: no sample letters, no letter layout, and a
+    letter from it gives no rows at all, even when only its folder names it."""
+    assert "arapahoe" in cr.EXCLUDED_LIBRARIES
+    assert not (SAMPLE / "arapahoe").exists() and "arapahoe" not in cr.TEMPLATES
+    assert not any(r["library"] == "arapahoe" for r in sample_rows)
+    letter = tmp_path / "notice.txt"
+    letter.write_text("ARAPAHOE LIBRARIES. Davies Library. The patron threatened staff.")
+    assert cr.analyze_file(letter) == []
+    letter.write_text("The patron threatened staff.")  # no library named: the folder decides
+    assert cr.analyze_file(letter, fallback=app.library_from_name("Arapahoe/notice.txt")) == []
 
 
 def test_food_letters_are_flagged_for_review(sample_rows):
@@ -115,7 +137,7 @@ def test_food_letters_are_flagged_for_review(sample_rows):
 @pytest.mark.parametrize("name, library", [
     ("denver_notice_01_2025-11-20.pdf", "denver"),
     ("Mulit - mock/JCPL_notice_02.pdf", "jcpl"),       # capitals don't matter
-    ("Arapahoe/letter_001.pdf", "arapahoe"),          # file name isn't a library: use the folder
+    ("Denver/letter_001.pdf", "denver"),              # file name isn't a library: use the folder
     ("aurora - mock /notice.pdf", "aurora"),           # a word of the folder name
     ("Ban Letter for Pat (PITS 1234).pdf", "unknown"), # patron names are never taken as libraries
     ("letters/mystery.pdf", "unknown"),
@@ -132,7 +154,7 @@ def test_library_is_read_from_letter_text():
 
 
 @pytest.mark.parametrize("text, library", [
-    ("ARAPAHOE LIBRARIES ... Sheridan Library ... Englewood, CO 80112", "arapahoe"),
+    ("ARAPAHOE LIBRARIES ... Sheridan Library", "arapahoe"),  # recognized, so it can be skipped
     ("Boulder Public Library District | 1001 Arapahoe Ave.", "boulder"),  # street name isn't a library
     ("Dear patron, you were rude.", "unknown"),
 ])
@@ -145,11 +167,11 @@ def test_find_library(text, library):
 def test_statistics_add_up(sample_rows):
     df = app.to_dataframe(sample_rows)
     stats = app.statistics(df)
-    assert stats["overview"]["Letters uploaded"] == 66
-    assert stats["overview"]["Libraries"] == 12
+    assert stats["overview"]["Letters uploaded"] == SAMPLE_LETTERS
+    assert stats["overview"]["Libraries"] == SAMPLE_LIBRARIES
     # Aurora has the most letters in the sample (30)
     assert stats["by_library"].index[0] == "Aurora"
-    assert stats["by_library"]["letters"].sum() == 66
+    assert stats["by_library"]["letters"].sum() == SAMPLE_LETTERS
     # each counted letter has exactly one most serious reason
     assert stats["by_reason"]["letters"].sum() == stats["overview"]["Letters with a reason found"]
     assert stats["by_tier"].sum() == stats["overview"]["Letters with a reason found"]
@@ -183,7 +205,9 @@ def test_library_names_ignore_capitals():
 def test_home_page(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert b"Analyze the 66 sample letters" in response.data
+    html = response.get_data(as_text=True)
+    assert f"Analyze the {SAMPLE_LETTERS} sample letters" in html
+    assert f"Mock letters from {SAMPLE_LIBRARIES} Colorado library systems" in html
 
 
 def test_sample_report(client):
@@ -212,8 +236,8 @@ def test_zip_upload_skips_junk(client):
 
 
 def test_upload_named_after_patron(client):
-    """A file named for a patron, like the real Arapahoe "Ban Letter for ..." files,
-    is credited to the library named inside the letter, not to the patron."""
+    """A file named for a patron, like "Ban Letter for ...", is credited to the
+    library named inside the letter, not to the patron."""
     denver = next((SAMPLE / "denver").glob("*.pdf")).read_bytes()
     response = client.post("/analyze", data={"letters": (io.BytesIO(denver), "Ban Letter for Eloise.pdf")},
                            content_type="multipart/form-data")
@@ -241,8 +265,8 @@ def test_bad_uploads(client):
 
 
 def test_hundreds_of_letters(client):
-    """The app is meant for hundreds of letters: upload the 66 samples five times
-    over (330 letters) in one ZIP and check it finishes in reasonable time."""
+    """The app is meant for hundreds of letters: upload the samples five times
+    over (310 letters) in one ZIP and check it finishes in reasonable time."""
     files = {}
     for copy in range(5):
         for pdf in SAMPLE.rglob("*.pdf"):
@@ -252,9 +276,9 @@ def test_hundreds_of_letters(client):
                            content_type="multipart/form-data")
     seconds = time.time() - started
     assert response.status_code == 200
-    assert "<b>330</b>Letters uploaded" in response.get_data(as_text=True)
+    assert f"<b>{5 * SAMPLE_LETTERS}</b>Letters uploaded" in response.get_data(as_text=True)
     assert seconds < 60
-    print(f"\n330 letters analyzed in {seconds:.1f} seconds")
+    print(f"\n{5 * SAMPLE_LETTERS} letters analyzed in {seconds:.1f} seconds")
 
 
 # ---------------------------------------------------------------- showing the code
@@ -263,7 +287,7 @@ def test_code_is_shown_on_the_page(client):
     """The "How it works" tab lists every Python file with its code."""
     html = client.get("/how").get_data(as_text=True)
     assert 'id="how"' in html
-    for name in ("count_reasons.py", "keywords.py", "app.py", "archive.py", "pages.py", "test_app.py"):
+    for name in ("count_reasons.py", "keywords.py", "app.py", "findings.py", "pages.py", "test_app.py"):
         assert name in html
     assert "reasons_in" in html and "most_serious" in html  # the code itself, highlighted
 
@@ -298,50 +322,84 @@ def test_records_page_covers_every_sample_library(client):
     html = client.get("/records").get_data(as_text=True)
     assert "Colorado Open Records Act" in html and "24-90-119" in html
     contacts = " ".join(x["library"].lower() for x in pages.COLORADO_CONTACTS)
-    for library in cr.TEMPLATES:  # the 12 libraries in the sample letters
+    for library in cr.TEMPLATES:  # the libraries in the sample letters
         assert app.library_label(library).split()[0].lower() in contacts, library
     assert all(x["url"].startswith("https://") for x in pages.COLORADO_CONTACTS)
+    assert "Arapahoe Librar" not in html and "arapahoelibraries" not in html  # left out
 
 
-# ---------------------------------------------------------------- the private archive
+# ---------------------------------------------------------------- Community Findings totals
 
-def test_uploads_are_archived_once(client):
+def test_uploads_are_counted_once(client):
     html = upload(client, txt_letters(6)).get_data(as_text=True)
-    assert "6 new files were added to the private archive" in html
-    assert archive.totals()["files"] == 6
+    assert "6\n  letters were added to the" in html and "The uploaded files have been deleted." in html
+    assert findings.totals()["letters"] == 6 and findings.totals()["libraries"] == {"Aurora": 6}
     html = upload(client, txt_letters(6)).get_data(as_text=True)  # the same files again
-    assert "0 new files were added" in html
-    assert archive.totals()["files"] == 6
+    assert "Nothing new was added" in html and "6 were already counted" in html
+    assert findings.totals()["letters"] == 6 and findings.totals()["uploads"] == 1
 
 
-def test_sample_letters_are_never_archived(client):
+def test_letters_are_not_kept(client):
+    """After an upload, the data folder holds only the totals database, and nothing
+    in it comes from a letter: no names, contact details, file names or text."""
+    upload(client, txt_letters(6))
+    assert [f.name for f in findings.FOLDER.iterdir()] == ["findings.sqlite3"]
+    stored = everything_stored()
+    assert "Aurora" in stored  # the counts are there
+    for private in ("Jordan", "Patron", "Ban letter", "jordan@example.com", "303-555-0100",
+                    "laptop", "threatened", "March", "2025-03-01"):
+        assert private not in stored, private
+
+
+def test_sample_letters_are_never_counted(client):
     client.post("/sample")
     denver = next((SAMPLE / "denver").glob("*.pdf")).read_bytes()
-    upload(client, [(io.BytesIO(denver), "denver.pdf")])
-    assert archive.totals()["files"] == 0
+    html = upload(client, [(io.BytesIO(denver), "denver.pdf")]).get_data(as_text=True)
+    assert "is a sample letter" in html
+    assert findings.totals()["letters"] == 0
+
+
+def test_arapahoe_uploads_are_skipped(client):
+    """Arapahoe letters in an upload are skipped: not in the report, the totals,
+    the CSV or even the fingerprints. The other letters are counted as usual."""
+    html = upload(client, arapahoe_letters(3) + txt_letters(6)).get_data(as_text=True)
+    assert "3 files were skipped: this site leaves out letters from Arapahoe Libraries" in html
+    assert "<b>6</b>Letters uploaded" in html
+    csv_text = client.get(f"/download/{html.split('/download/')[1].split('.csv')[0]}.csv").get_data(as_text=True)
+    assert "arapahoe" not in csv_text.lower() and "notice_0.txt" not in csv_text
+    assert findings.totals()["letters"] == 6
+    assert "rapahoe" not in everything_stored()
+    with sqlite3.connect(findings.FOLDER / "findings.sqlite3") as db:
+        assert db.execute("SELECT COUNT(*) FROM counted_files").fetchone()[0] == 6
+    # an upload of only Arapahoe letters gives an explanation, not a report
+    html = upload(client, arapahoe_letters(1)).get_data(as_text=True)
+    assert "1 file was skipped" in html and "Overview" not in html
+    assert findings.totals()["letters"] == 6
 
 
 def test_admin_pages_are_private(client):
     upload(client, txt_letters(6))
-    sha = archive.admin_letters()[0]["sha256"]
-    for address in ("/admin/letters.zip", "/admin/letters.csv", f"/admin/letter/{sha}"):
-        assert client.get(address).status_code == 302  # sent to the login form
-    assert client.post(f"/admin/letter/{sha}/delete").status_code == 302
-    assert "Jordan" not in client.get("/admin").get_data(as_text=True)  # login form only
+    assert client.post("/admin/start-over").status_code == 302  # sent to the login form
+    assert client.post("/admin/post/1/delete").status_code == 302
+    assert findings.totals()["letters"] == 6
+    assert "letters counted" not in client.get("/admin").get_data(as_text=True)  # login form only
     assert client.post("/admin/login", data={"password": "wrong"}).status_code == 401
+    for gone in ("/admin/letters.zip", "/admin/letters.csv"):  # no letters are kept to download
+        assert client.get(gone).status_code == 404
 
 
-def test_admin_login_and_downloads(client):
+def test_admin_sees_totals_and_can_start_over(client):
     upload(client, txt_letters(6))
+    client.get("/findings")  # adds the example finding
     assert client.post("/admin/login", data={"password": PASSWORD}).status_code == 303
     html = client.get("/admin").get_data(as_text=True)
-    assert "Ban letter for Jordan Q. Patron 0.txt" in html  # the admin sees everything
-    names = zipfile.ZipFile(io.BytesIO(client.get("/admin/letters.zip").data)).namelist()
-    assert len(names) == 6 and all(n.startswith("Aurora/") for n in names)
-    assert "stole a laptop" in client.get("/admin/letters.csv").get_data(as_text=True)
-    sha = archive.admin_letters()[0]["sha256"]
-    assert client.post(f"/admin/letter/{sha}/delete").status_code == 303
-    assert archive.totals()["files"] == 5
+    assert "<b>6</b>letters counted" in html and "<b>1</b>upload<" in html
+    assert "Jordan" not in html and "laptop" not in html  # even the admin sees counts only
+    assert client.post("/admin/start-over").status_code == 303
+    assert findings.totals()["letters"] == 0
+    assert findings.has_example()  # shared findings stay
+    # once the totals start over, the same letters can be counted again
+    assert "6\n  letters were added" in upload(client, txt_letters(6)).get_data(as_text=True)
 
 
 def test_too_many_wrong_passwords(client):
@@ -357,7 +415,7 @@ def test_admin_is_off_without_a_password(client, monkeypatch):
     assert client.post("/admin/login", data={"password": ""}).status_code == 401
 
 
-# ---------------------------------------------------------------- the public board
+# ---------------------------------------------------------------- shared findings
 
 def test_public_summary_is_counts_only(sample_rows):
     summary = app.public_summary(app.to_dataframe(sample_rows))
@@ -368,48 +426,56 @@ def test_public_summary_is_counts_only(sample_rows):
     assert set(summary["libraries"]) <= known_libraries
     assert set(summary["reasons"]) | set(summary["mentioned"]) <= set(app.CATEGORY_OF.values())
     assert set(summary["tiers"]) == set(app.TIERS)
-    assert sum(summary["libraries"].values()) == summary["letters"] == 66
+    assert sum(summary["libraries"].values()) == summary["letters"] == SAMPLE_LETTERS
 
 
-def test_board_post_has_no_personal_details(client):
+def test_shared_finding_has_no_personal_details(client):
     html = upload(client, txt_letters(8)).get_data(as_text=True)
-    response = client.post("/board/post", data={
+    response = client.post("/findings/share", data={
         "run_id": run_id_of(html), "title": "Aurora letters, call 303-555-0100 or me@example.com",
         "place": "Aurora", "author": "Researcher https://example.com"})
     assert response.status_code == 303
-    board = client.get("/board").get_data(as_text=True)
-    assert "Aurora letters, call" in board
+    page = client.get("/findings").get_data(as_text=True)
+    assert "Aurora letters, call" in page
     for private in ("Jordan", "Patron", "Ban letter", "jordan@example.com", "me@example.com",
                     "303-555-0100", "example.com", "stole a laptop", "March 1, 2025"):
-        assert private not in board, private
-    stored = archive.posts()[0]
-    assert "months" not in stored["summary"]  # only the first and last month are posted
+        assert private not in page, private
+    stored = next(p for p in findings.posts() if not p["example"])
+    assert "months" not in stored["summary"]  # only the first and last month are shared
     assert "Jordan" not in json.dumps(stored)
 
 
-def test_posting_rules(client):
-    # the sample letters can't be posted
-    assert "can't be posted" in client.post("/sample").get_data(as_text=True)
-    # too few letters to post
+def test_sharing_rules(client):
+    # the sample letters can't be shared
+    assert "can't be shared" in client.post("/sample").get_data(as_text=True)
+    # too few letters to share
     html = upload(client, txt_letters(3)).get_data(as_text=True)
     assert 'name="run_id"' not in html and "At least 5 letters" in html
-    # a collection can be posted once
+    # a collection can be shared once
     run = run_id_of(upload(client, txt_letters(6)).get_data(as_text=True))
-    assert client.post("/board/post", data={"run_id": run, "title": "First"}).status_code == 303
-    assert client.post("/board/post", data={"run_id": run, "title": "Again"}).status_code == 409
-    assert client.post("/board/post", data={"run_id": "gone", "title": "x"}).status_code == 404
+    assert client.post("/findings/share", data={"run_id": run, "title": "First"}).status_code == 303
+    assert client.post("/findings/share", data={"run_id": run, "title": "Again"}).status_code == 409
+    assert client.post("/findings/share", data={"run_id": "gone", "title": "x"}).status_code == 404
     run = run_id_of(upload(client, txt_letters(7)).get_data(as_text=True))
-    assert client.post("/board/post", data={"run_id": run, "title": "   "}).status_code == 400
+    assert client.post("/findings/share", data={"run_id": run, "title": "   "}).status_code == 400
 
 
-def test_board_charts_everything_uploaded(client):
-    board = client.get("/board").get_data(as_text=True)
-    assert "preview made from the 66" in board  # nothing uploaded yet
-    assert "Example post: the 66 sample letters" in board
+def test_findings_total_everything_uploaded(client):
+    page = client.get("/findings").get_data(as_text=True)
+    assert f"preview made from the\n  {SAMPLE_LETTERS} made-up sample letters" in page  # nothing uploaded yet
+    assert f"Example: the {SAMPLE_LETTERS} sample letters" in page
+    assert f"{SAMPLE_LIBRARIES} Colorado library systems" in page
     upload(client, txt_letters(8))
-    board = client.get("/board").get_data(as_text=True)
-    assert "preview made from" not in board
-    assert "<b>8</b>letters" in board and "data:image/png" in board
+    page = client.get("/findings").get_data(as_text=True)
+    assert "preview made from" not in page
+    assert "<b>8</b>letters" in page and "data:image/png" in page
+    upload(client, txt_letters(5, patron="Sam Other"))  # different letters add to the totals
+    assert "<b>13</b>letters" in client.get("/findings").get_data(as_text=True)
+
+
+def test_old_board_address_moves_to_findings(client):
+    response = client.get("/board")
+    assert response.status_code == 301 and response.headers["Location"].endswith("/findings")
 
 
 @pytest.mark.parametrize("typed, cleaned", [
@@ -420,4 +486,4 @@ def test_board_charts_everything_uploaded(client):
     ("card 21234567890", "card"),
 ])
 def test_clean_text(typed, cleaned):
-    assert archive.clean_text(typed, 90) == cleaned
+    assert findings.clean_text(typed, 90) == cleaned

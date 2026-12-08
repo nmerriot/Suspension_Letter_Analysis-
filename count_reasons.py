@@ -5,8 +5,8 @@ Put each library's letters (PDF or TXT files) in a folder named for that library
 then run:   python count_reasons.py
 
     suspension_letters/
-        arapahoe/     letter_001.pdf, letter_002.pdf, ...
-        jefferson/    all_letters.pdf   (one file of many letters is fine once
+        denver/       letter_001.pdf, letter_002.pdf, ...
+        jcpl/         all_letters.pdf   (one file of many letters is fine once
                                          the library has an entry in TEMPLATES)
 
 Each letter counts once, under the most serious reason it matches (the order
@@ -14,6 +14,7 @@ is the SEVERITY list in keywords.py). The script prints those counts, library
 by library, and saves results.csv with one row per letter: its most serious
 reason, plus every reason it matched, so you can check the choice. The
 reasons and their keywords are in keywords.py, which must sit next to this file.
+Letters from a library in EXCLUDED_LIBRARIES are skipped and never counted.
 Needs pypdf. Install it once with:   pip install pypdf
 """
 import csv
@@ -51,11 +52,6 @@ CONTEXT_WORDS = 5  # how many words to show before and after each flagged word i
 # single letter.
 TEMPLATES = {
     "anythink": [("Summary of Incident", ["Terms of Suspension"])],
-    "arapahoe": [("for all patrons and staff.",          # real Arapahoe letters
-                  ["This letter is to inform you",
-                   "you are suspended from all",         # some 2026 Sheridan letters
-                   "your original"]),                    # amended letters: keep only the first incident
-                 ("INCIDENT DESCRIPTION", ["NOTICE OF RESTRICTION"])],  # 2026 mock notices
     "aurora": [("Description of incident:", ["Issued by:"])],
     "bemis": [("Incident Summary", ["During this suspension period", "APPEAL AND"])],
     "boulder": [("INCIDENT DETAILS", ["Returning to any restricted", "HOW TO APPEAL"])],
@@ -71,9 +67,10 @@ TEMPLATES = {
 # How each library names itself in its letters (letterhead, signature, branch
 # names). find_library() reads a letter's text and picks the library whose name
 # appears FIRST, since the letterhead is at the top. Use full names, not one
-# word: "englewood" alone would also match Arapahoe's address in Englewood, CO.
+# word: "englewood" alone would also match other libraries' addresses in Englewood, CO.
 LIBRARY_NAMES = {
     "anythink": ["anythink", "rangeview library district"],
+    # Arapahoe is listed only so its letters are recognized and skipped (see EXCLUDED_LIBRARIES)
     "arapahoe": ["arapahoe library district", "arapahoe libraries",
                  "castlewood library", "davies library", "eloise may library", "kelver library",
                  "koelbel library", "sheridan library", "smoky hill library", "southglenn library"],
@@ -88,6 +85,11 @@ LIBRARY_NAMES = {
     "louisville": ["louisville public library"],
     "westminster": ["city of westminster", "westminster public library"],
 }
+# Libraries left out of the analysis: their letters are skipped, so nothing from
+# them is counted, kept or shown. They stay in LIBRARY_NAMES so their letters are
+# recognized (and not counted as "unknown").
+EXCLUDED_LIBRARIES = {"arapahoe"}
+
 NAME_PATTERNS = {library: re.compile("|".join(r"\b" + re.escape(name) + r"\b" for name in names))
                  for library, names in LIBRARY_NAMES.items()}
 
@@ -224,7 +226,8 @@ RESULT_COLUMNS = (["library", "file", "letter", "note", "most serious reason"]
 
 
 def analyze_file(file, library=None, name=None, fallback="unknown"):
-    """Analyze one PDF or TXT file and return one result row (a dict) per letter in it.
+    """Analyze one PDF or TXT file and return one result row (a dict) per letter in it,
+    or an empty list if the letter is from a library in EXCLUDED_LIBRARIES.
 
     file     -- path to the PDF or TXT file
     library  -- the library the letter came from; picks its layout in TEMPLATES.
@@ -239,6 +242,8 @@ def analyze_file(file, library=None, name=None, fallback="unknown"):
         text = ""
     if library is None:
         library = find_library(text, fallback)
+    if library in EXCLUDED_LIBRARIES:
+        return []  # left out: nothing from this letter is counted or kept
 
     rows = []
     for number, description in enumerate(what_happened(text, library), start=1):
@@ -266,6 +271,9 @@ def analyze_folder(folder=LETTERS_FOLDER):
     rows = []
     for library_folder in sorted(Path(folder).iterdir()):
         if not library_folder.is_dir():
+            continue
+        if library_folder.name.strip().lower() in EXCLUDED_LIBRARIES:
+            print(f"Skipping {library_folder.name}: that library is left out (EXCLUDED_LIBRARIES)")
             continue
         for file in sorted(library_folder.rglob("*")):  # rglob also looks inside subfolders
             if file.suffix.lower() in (".pdf", ".txt"):
