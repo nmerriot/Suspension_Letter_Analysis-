@@ -1,13 +1,31 @@
-# Render (render.com) settings for running the web app online.
-# In Render: New + > Blueprint > pick this GitHub repository.
+# Settings for hosting the web app on Render (render.com): New + > Blueprint.
 services:
   - type: web
     name: library-suspension-analyzer
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    # one worker, so the "Download CSV" link finds the report it belongs to
+    # One worker: reports waiting to be posted are kept in that worker's memory
     startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 180
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.1"
+      # The password for the admin pages (/admin). Render makes a random one;
+      # see it on the service's Environment page, or replace it with your own.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      # Signs the admin login cookie
+      - key: SECRET_KEY
+        generateValue: true
+      # With a disk (see below), also remove the # from these two lines:
+      # - key: DATA_DIR
+      #   value: /var/data
+    # The archive of uploaded letters and the Board's posts are files on disk.
+    # On the free plan Render erases them whenever the site restarts, redeploys
+    # or goes to sleep. To keep them, change "plan: free" above to
+    # "plan: starter" (paid), and remove the # from the four lines below and
+    # from the two DATA_DIR lines above.
+    # disk:
+    #   name: archive
+    #   mountPath: /var/data
+    #   sizeGB: 1

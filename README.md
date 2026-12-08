@@ -39,6 +39,35 @@ library is read from the letter itself: the first library name in it, usually th
 Only a letter that names no known library falls back to its file or folder name. Library
 names and reasons ignore capital letters, and each reason appears once in the report.
 
+The site has five tabs:
+- **Analyze letters:** upload letters and get the report above.
+- **Why it matters:** shootings at U.S. libraries (1999 to 2026, with sources), why library
+  workers are the first responders, and why suspension records are worth collecting. Adapted
+  from the supplemental brief *Serious Security Risks in Libraries*.
+- **Get the records:** how to request suspension letters under the Colorado Open Records Act
+  (CORA) and other states' public records laws, a request template that fills itself in, and
+  who handles requests for each Colorado library in the sample.
+- **Board:** charts of every letter uploaded so far, and results people chose to post.
+- **How it works:** each step, and the code of every Python file.
+
+## The archive, the Board and the admin pages
+Every uploaded letter is saved to a private archive (`archive.py`): the files themselves
+and an SQLite database, both in the `data/` folder (or `DATA_DIR`). A file is stored once,
+by its SHA-256 fingerprint, so uploading the same letters twice doesn't count them twice.
+The 66 sample letters are never archived.
+
+The public only ever sees counts. After an upload, the report offers to post the results
+to the Board: letters per library, per reason and per severity tier, and the first and last
+month. Library and reason names come from the project's fixed lists, never from a letter's
+own words. File names, letter text, flagged words and exact dates are left out, a post needs
+at least 5 letters, and the title is cleaned of email addresses, phone numbers and links.
+
+The administrator can open everything at `/admin`: every letter, its original file name and
+incident description, and downloads of all letters (ZIP) and all results (CSV), plus delete
+buttons for letters and posts. Set the password with the `ADMIN_PASSWORD` environment
+variable; without one, the admin pages are off. `data/` is in `.gitignore`, so real letters
+are never committed.
+
 ## Usage
 On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
 1. Install the dependencies: `pip install -r requirements.txt`
@@ -49,19 +78,27 @@ On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
 4. Run the tests with `python -m pytest -v`.
 
 ## Run it online
-`render.yaml` sets the app up for [Render](https://render.com), which can host it for free:
+`render.yaml` sets the app up for [Render](https://render.com):
 1. Sign up at render.com with your GitHub account, and let Render see this repository.
 2. Choose **New + > Blueprint**, pick this repository, and click **Apply**.
 3. When the build finishes, Render shows the site's address (`https://....onrender.com`).
+4. The admin password is on the service's **Environment** page (`ADMIN_PASSWORD`). Render
+   made a random one; you can replace it with your own.
 
 On the free plan the site sleeps after 15 minutes without visitors, so the first visit after
-that takes about a minute to load. Anyone with the address can upload letters, so don't
-upload real patron letters to the online site.
+that takes about a minute to load. **The free plan also erases the archive and the Board's
+posts** whenever the site restarts, redeploys or goes to sleep, because free services can't
+keep files. To keep them, switch the service to a paid instance with a persistent disk: the
+steps are in the comments in `render.yaml`. Anyone with the address can upload letters, so
+only upload letters that were obtained lawfully, such as through a public records request.
 
-The page's **How it works** section shows each step and the code of every Python file.
+To try the admin pages on your own computer:
+`ADMIN_PASSWORD=choose-one python app.py`, then open http://127.0.0.1:5050/admin
 
 ## Files
-- `app.py`: the web app (Flask, pandas, Matplotlib)
+- `app.py`: the web app (Flask, pandas, Matplotlib), the Board and the admin pages
+- `archive.py`: the private archive of uploaded letters and the Board's posts (SQLite)
+- `pages.py`: the HTML pages, and the facts and sources on the information tabs
 - `render.yaml`: settings for hosting the app on Render
 - `count_reasons.py`: reads letters and finds the reasons in each one
 - `keywords.py`: the behavior groups, their keywords and severity tiers

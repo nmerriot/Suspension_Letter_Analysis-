@@ -1,0 +1,8 @@
+# The private archive of uploaded letters: real letters can name patrons,
+# so it must never be committed.
+data/
+
+.venv/
+__pycache__/
+.pytest_cache/
+results.csv
