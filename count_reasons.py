@@ -40,18 +40,32 @@ LETTERS_FOLDER = Path("suspension_letters")  # holds one folder per library
 RESULTS_FILE = Path("results.csv")
 CONTEXT_WORDS = 5  # how many words to show before and after each flagged word in the CSV
 
-# For each library: wording that every one of its letters has just BEFORE the
-# description of what happened, then a list of wording that can come just AFTER
-# it (copy both from letters). Only the text in between is searched, so template
-# words like "safe" and "trespassing" aren't counted in every letter. The
-# description stops at whichever closing wording comes first. Each name must
-# match a library's folder name. A library left out of this list has each whole
-# file searched as a single letter.
+# For each library: one or more letter layouts. Each layout is the wording its
+# letters have just BEFORE the description of what happened, then a list of
+# wording that can come just AFTER it (copy both from letters). Only the text in
+# between is searched, so template words like "safe" and "trespassing" aren't
+# counted in every letter. The description stops at whichever closing wording
+# comes first. Layouts are tried in order and the first that fits is used. Each
+# name must match a library's folder name (or the start of its file names in the
+# web app). A library left out of this list has each whole file searched as a
+# single letter.
 TEMPLATES = {
-    "arapahoe": ("for all patrons and staff.",
-                 ["This letter is to inform you",
-                  "you are suspended from all",   # some 2026 Sheridan letters
-                  "your original"]),               # amended letters: keep only the first incident
+    "anythink": [("Summary of Incident", ["Terms of Suspension"])],
+    "arapahoe": [("for all patrons and staff.",          # real Arapahoe letters
+                  ["This letter is to inform you",
+                   "you are suspended from all",         # some 2026 Sheridan letters
+                   "your original"]),                    # amended letters: keep only the first incident
+                 ("INCIDENT DESCRIPTION", ["NOTICE OF RESTRICTION"])],  # 2026 mock notices
+    "aurora": [("Description of incident:", ["Issued by:"])],
+    "bemis": [("Incident Summary", ["During this suspension period", "APPEAL AND"])],
+    "boulder": [("INCIDENT DETAILS", ["Returning to any restricted", "HOW TO APPEAL"])],
+    "denver": [("NARRATIVE REPORT OF INCIDENT", ["Notice: Entering", "MANDATORY REINSTATEMENT"])],
+    "douglas": [("Description of Incident", ["Enforcement Action"])],
+    "englewood": [("INCIDENT SUMMARY", ["NOTICE OF EFFECTIVE DATE"])],
+    "jcpl": [("INCIDENT DESCRIPTION", ["SUSPENSION TERMS"])],
+    "longmont": [("INCIDENT DETAILS", ["TRESPASS & EXTENSION WARNING"])],
+    "louisville": [("SUMMARY OF INCIDENT", ["NEXT STEPS"])],
+    "westminster": [("INCIDENT REPORT", ["SCOPE:"])],
 }
 
 # ======================================================================
@@ -85,9 +99,11 @@ def what_happened(text, library):
     None stands for a letter that doesn't match the library's template wording."""
     if library not in TEMPLATES:
         return [text]
-    start, endings = TEMPLATES[library]
-    letters = clean(text).split(clean(start))[1:]  # one piece per letter, so bundled files work too
-    if not letters:
+    for start, endings in TEMPLATES[library]:  # try each layout until one fits
+        letters = clean(text).split(clean(start))[1:]  # one piece per letter, so bundled files work too
+        if letters:
+            break
+    else:  # no layout's opening wording is in this file
         return [None]
     descriptions = []
     for letter in letters:
@@ -168,62 +184,102 @@ def most_serious(found):
 
 
 CATEGORIES = list(dict.fromkeys(f"{c} ({t})" for c, t, _ in SEVERITY))  # in severity order
+RESULT_COLUMNS = (["library", "file", "letter", "note", "most serious reason"]
+                  + list(KEYWORDS) + ["what happened"])
 
-if not LETTERS_FOLDER.is_dir():
-    raise SystemExit(f"Can't find the folder {LETTERS_FOLDER.resolve()}")
 
-rows = []
-for folder in sorted(LETTERS_FOLDER.iterdir()):
-    if not folder.is_dir():
-        continue
-    library = folder.name
-    tally = Counter()
+def analyze_file(file, library, name=None):
+    """Analyze one PDF or TXT file and return one result row (a dict) per letter in it.
 
-    for file in sorted(folder.rglob("*")):  # rglob also looks inside subfolders
-        if file.suffix.lower() not in (".pdf", ".txt"):
-            continue
-        try:
-            text = mark_censored(clean(get_text(file)))
-        except Exception as error:  # a damaged or locked file
-            print(f"Couldn't open {file}: {error}")
-            text = ""
+    file    -- path to the PDF or TXT file
+    library -- the library the letter came from; picks its layout in TEMPLATES
+    name    -- the file name to show in the results (defaults to the file's own name)
+    """
+    try:
+        text = mark_censored(clean(get_text(file)))
+    except Exception as error:  # a damaged or locked file
+        print(f"Couldn't open {file}: {error}")
+        text = ""
 
-        for number, description in enumerate(what_happened(text, library), start=1):
-            row = {"library": library, "file": str(file.relative_to(folder)), "letter": number}
-            if not text:
-                row["note"] = "set aside: no text (a scan, or a damaged file)"
-                tally["set aside to read"] += 1
-            elif description is None:
-                row["note"] = "set aside: template wording not found"
-                tally["set aside to read"] += 1
+    rows = []
+    for number, description in enumerate(what_happened(text, library), start=1):
+        row = {"library": library, "file": name or file.name, "letter": number}
+        if not text:
+            row["note"] = "set aside: no text (a scan, or a damaged file)"
+        elif description is None:
+            row["note"] = "set aside: template wording not found"
+        else:
+            row["what happened"] = description.strip()
+            found = reasons_in(description)
+            for reason, hits in found.items():
+                row[reason] = " | ".join(hits)  # a | between each flagged spot
+            if found:
+                row["most serious reason"] = most_serious(found)  # one count per letter
             else:
-                tally["letters searched"] += 1
-                row["what happened"] = description.strip()
-                found = reasons_in(description)
-                for reason, hits in found.items():
-                    row[reason] = " | ".join(hits)  # a | between each flagged spot
-                if found:
-                    row["most serious reason"] = most_serious(found)
-                    tally[row["most serious reason"]] += 1  # one count per letter
-                else:
-                    row["note"] = "no keywords matched"
-                    tally["matched nothing"] += 1
-            rows.append(row)
+                row["note"] = "no keywords matched"
+        rows.append(row)
+    return rows
 
-    print(f"\n{library.upper()}  (each letter counted once, under its most serious reason)")
-    if library not in TEMPLATES:
-        print("  (not in TEMPLATES, so whole files were searched)")
-    print(f"  {'letters searched':<45}{tally['letters searched']:>6}")
-    for name in CATEGORIES + ["matched nothing", "set aside to read"]:
-        print(f"  {name:<45}{tally[name]:>6}")
 
-if not rows:
-    raise SystemExit(f"\nNo PDF or TXT files found in the library folders in {LETTERS_FOLDER.resolve()}")
+def analyze_folder(folder=LETTERS_FOLDER):
+    """Analyze every PDF and TXT file in each library's subfolder of `folder`.
+    Returns the result rows for all letters, library by library."""
+    rows = []
+    for library_folder in sorted(Path(folder).iterdir()):
+        if not library_folder.is_dir():
+            continue
+        for file in sorted(library_folder.rglob("*")):  # rglob also looks inside subfolders
+            if file.suffix.lower() in (".pdf", ".txt"):
+                rows += analyze_file(file, library_folder.name, str(file.relative_to(library_folder)))
+    return rows
 
-with open(RESULTS_FILE, "w", newline="", encoding="utf-8-sig") as out:
-    columns = (["library", "file", "letter", "note", "most serious reason"]
-               + list(KEYWORDS) + ["what happened"])
-    writer = csv.DictWriter(out, fieldnames=columns)
-    writer.writeheader()
-    writer.writerows(rows)
-print(f"\nSaved one row per letter to {RESULTS_FILE.resolve()}")
+
+def tally(rows):
+    """Count one library's rows: letters searched, each most serious reason,
+    letters that matched nothing, and letters set aside to read by hand."""
+    counts = Counter()
+    for row in rows:
+        if "what happened" not in row:
+            counts["set aside to read"] += 1
+            continue
+        counts["letters searched"] += 1
+        counts[row.get("most serious reason") or "matched nothing"] += 1
+    return counts
+
+
+def print_summary(rows):
+    """Print each library's counts, each letter counted once under its most serious reason."""
+    for library in dict.fromkeys(row["library"] for row in rows):  # each library once, in order
+        counts = tally([row for row in rows if row["library"] == library])
+        print(f"\n{library.upper()}  (each letter counted once, under its most serious reason)")
+        if library not in TEMPLATES:
+            print("  (not in TEMPLATES, so whole files were searched)")
+        print(f"  {'letters searched':<45}{counts['letters searched']:>6}")
+        for name in CATEGORIES + ["matched nothing", "set aside to read"]:
+            print(f"  {name:<45}{counts[name]:>6}")
+
+
+def save_csv(rows, path=RESULTS_FILE):
+    """Save one row per letter to a CSV file that opens cleanly in Excel."""
+    with open(path, "w", newline="", encoding="utf-8-sig") as out:
+        writer = csv.DictWriter(out, fieldnames=RESULT_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main():
+    """Analyze the letters in LETTERS_FOLDER, print the counts and save results.csv."""
+    if not LETTERS_FOLDER.is_dir():
+        raise SystemExit(f"Can't find the folder {LETTERS_FOLDER.resolve()}")
+    rows = analyze_folder(LETTERS_FOLDER)
+    if not rows:
+        raise SystemExit(f"\nNo PDF or TXT files found in the library folders in {LETTERS_FOLDER.resolve()}")
+    print_summary(rows)
+    save_csv(rows)
+    print(f"\nSaved one row per letter to {RESULTS_FILE.resolve()}")
+
+
+# Run the analysis only when this file is run directly (python count_reasons.py),
+# not when app.py imports its functions.
+if __name__ == "__main__":
+    main()

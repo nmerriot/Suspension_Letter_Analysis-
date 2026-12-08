@@ -22,12 +22,40 @@ the text around them, so you can check the results by hand.
 - **Set-asides:** Scanned or unreadable files, and letters that don't match the template,
   are marked for manual review instead of being silently skipped.
 
+## Web app
+`app.py` is a web page for analyzing letters in bulk. Upload PDF or TXT letters, or a ZIP of
+hundreds, or analyze the 66 sample letters. The report shows:
+- which libraries have the most suspension letters, and each library's most common reason
+- the most serious reason per letter, and letters per severity tier
+- every behavior mentioned, since one letter often describes several
+- a library-by-reason table
+- the most frequently used words and two-word phrases in the incident descriptions
+- letters per month, when file names carry dates
+- letters to read by hand, with a CSV download of the full results
+
+The results are handled with pandas and the charts are drawn with Matplotlib. Each letter's
+library is read from the start of its file name (`denver_notice_01.pdf`), or from its folder.
+
 ## Usage
-1. Install the dependency: `pip install pypdf`
-2. Put each library's letters in its own folder: `suspension_letters/<library_name>/`
-3. Keep `keywords.py` in the same folder as `count_reasons.py`, then run:
-   `python count_reasons.py`
+On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
+1. Install the dependencies: `pip install -r requirements.txt`
+2. Start the web app with `python app.py`, then open http://127.0.0.1:5050
+3. Or, without the web app: put each library's letters in its own folder,
+   `suspension_letters/<library_name>/`, and run `python count_reasons.py`.
+   It prints counts for each library and saves `results.csv`.
+4. Run the tests with `python -m pytest -v`.
+
+## Files
+- `app.py`: the web app (Flask, pandas, Matplotlib)
+- `count_reasons.py`: reads letters and finds the reasons in each one
+- `keywords.py`: the behavior groups, their keywords and severity tiers
+- `test_app.py`: tests, run on the sample letters
+- `suspension_letters/`: 66 mock letters from 12 Colorado library systems (fictional incidents)
+- `sample_results.csv`: the analysis of the sample letters, one row per letter
 
 ## Limitations
 Keyword matching can't understand meaning. "You did not threaten anyone" still counts as a
 threat. Spot-check a sample of letters in `results.csv` before reporting the numbers.
+Behaviors with no keyword group are missed: two sample letters about eating at the public
+computers matched nothing and are listed for review. A library without an entry in `TEMPLATES`
+has its whole letter searched, so its standard wording can inflate its counts.
