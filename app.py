@@ -758,6 +758,26 @@ def share():
     return redirect(f"/findings#post-{number}", code=303)
 
 
+# ---------------------------------------------------------------- the tab icon
+
+# The logo from the top left of every page, as the icon on the browser tab
+FAVICON_SVG = pages.LOGO.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
+FAVICON_PNG = Path(__file__).parent / "favicon.png"  # the same logo as a picture, for Safari
+
+
+@app.route("/favicon.svg")
+def favicon_svg():
+    return Response(FAVICON_SVG, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.route("/favicon.png")
+@app.route("/favicon.ico")  # browsers ask for this address by default
+def favicon_png():
+    if not FAVICON_PNG.is_file():
+        return redirect("/favicon.svg")
+    return Response(FAVICON_PNG.read_bytes(), mimetype="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
 # ---------------------------------------------------------------- How it works
 
 @app.route("/how")

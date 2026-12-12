@@ -540,3 +540,13 @@ def test_admin_can_remove_board_entries(client):
     number = findings.contributions()[0]["id"]
     client.post(f"/admin/board/{number}/delete")
     assert findings.contributions() == [] and findings.totals()["letters"] == 2  # totals are kept
+
+
+def test_tab_icon(client):
+    """Every page links the logo as the browser tab's icon, and the icon is served."""
+    assert 'rel="icon"' in client.get("/").get_data(as_text=True)
+    svg = client.get("/favicon.svg")
+    assert svg.status_code == 200 and svg.mimetype == "image/svg+xml" and b"<svg" in svg.data
+    for address in ("/favicon.png", "/favicon.ico"):
+        png = client.get(address)
+        assert png.status_code == 200 and png.data.startswith(b"\x89PNG")

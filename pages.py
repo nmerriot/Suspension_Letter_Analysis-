@@ -301,6 +301,7 @@ LAYOUT = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} &middot; Library Suspension Letter Analyzer</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
 <style>
   :root {
     --bg: {{ c.background }}; --card: {{ c.card }}; --line: {{ c.line }}; --text: {{ c.text }}; --muted: {{ c.muted }};
