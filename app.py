@@ -369,24 +369,24 @@ def public_summary(df):
 
 # ---------------------------------------------------------------- charts with Matplotlib
 
-# The report's color palette (light, Apple-like: white cards, one green and one blue accent). Charts and page share it.
+# The report's color palette (dark mode, mostly green). Charts and page share it.
 COLORS = {
-    "background": "#f5f5f7",   # page background: Apple-style light gray
-    "card": "#ffffff",         # card and chart background
-    "line": "#e3e3e8",         # borders and grid lines
-    "text": "#1d1d1f",         # main text: near-black
-    "muted": "#6e6e73",        # secondary text
-    "green": "#18794e",        # main accent: a deep, professional green
-    "deep_green": "#0f5c3a",   # darker green for gradients
-    "teal": "#0071e3",         # second accent: Apple's system blue
-    "amber": "#b25e09",
-    "coral": "#d70015",
-    "violet": "#6e44c9",
+    "background": "#0b1512",   # page background: near-black green
+    "card": "#12211c",         # card and chart background
+    "line": "#23392f",         # borders and grid lines
+    "text": "#e3efe8",         # main text
+    "muted": "#93ab9f",        # secondary text
+    "green": "#34d399",        # main accent
+    "deep_green": "#0f8a5f",   # darker green for gradients
+    "teal": "#22b8c4",
+    "amber": "#f5b94a",
+    "coral": "#f07560",
+    "violet": "#a78bfa",
 }
 # One color per severity tier, most serious first: Severe, Serious, Minor, Below Minor
 TIER_COLORS = dict(zip(TIERS, [COLORS["coral"], COLORS["amber"], COLORS["teal"], COLORS["violet"]]))
 
-# Make every Matplotlib chart match the light page
+# Make every Matplotlib chart match the dark page
 plt.rcParams.update({
     "figure.facecolor": COLORS["card"], "axes.facecolor": COLORS["card"],
     "axes.edgecolor": COLORS["line"], "axes.labelcolor": COLORS["muted"],
@@ -521,7 +521,7 @@ SOURCE_FILES = [
                               "recognizes."),
     ("test_app.py", "Automated tests run on the 62 sample letters."),
 ]
-CODE_FORMATTER = HtmlFormatter(style="xcode", linenos="table", cssclass="code")
+CODE_FORMATTER = HtmlFormatter(style="github-dark", linenos="table", cssclass="code")
 
 
 def code_listings():
