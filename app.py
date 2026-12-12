@@ -58,6 +58,7 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import PythonLexer
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import colorado_libraries  # the progress goal, and more library names
 import findings  # the running totals and shared findings on the Community Findings tab
 import count_reasons as cr  # the keyword analysis: reads letters, finds reasons
 import pages  # the HTML pages and the text of the information tabs
@@ -75,6 +76,7 @@ MAX_UPLOAD_MB = 200                   # biggest upload accepted, all files toget
 TOP_WORDS = 25                        # how many frequent words to show
 TOP_PHRASES = 15                      # how many frequent two-word phrases to show
 KEEP_RUNS = 20                        # how many past reports stay available to download
+BOARD_SIZE = 100                      # how many of the newest uploads the Community Board lists
 MIN_POST_LETTERS = 5                  # fewest letters (with a reason found) that can be shared as a finding
 LOGIN_TRIES = 5                       # wrong admin passwords allowed per visitor...
 LOGIN_WINDOW = 15 * 60                # ...in this many seconds
@@ -114,6 +116,7 @@ TOP_TIER = {category: min((t for c, t, _ in SEVERITY if c == category), key=TIER
 LIBRARY_LABELS = {"jcpl": "Jefferson County (JCPL)", "douglas": "Douglas County",
                   "anythink": "Anythink (Adams County)", "bemis": "Bemis (Littleton)",
                   "arapahoe": "Arapahoe Libraries"}  # only named in the note that its letters were skipped
+LIBRARY_LABELS.update({library: label for library, (label, _) in colorado_libraries.LIBRARIES.items()})
 
 # ======================================================================
 
@@ -185,18 +188,19 @@ def save_uploads(files, folder):
     return letters
 
 
-def analyze_uploads(files):
+def analyze_uploads(files, name="", title=""):
     """Run the keyword analysis on uploaded letters, and add the counts of letters
     not counted before to the Community Findings totals. The uploaded files are
     deleted when this ends. Letters from a library in EXCLUDED_LIBRARIES are
     skipped: not analyzed, counted or fingerprinted. Returns (one row per letter,
     each file's fingerprint, how many letters were added to the totals, how many
-    files were skipped)."""
+    files were skipped). `name` and `title` go on the Community Board with the upload."""
     rows, prints, by_file, skipped = [], [], [], 0
     with tempfile.TemporaryDirectory() as folder:  # the uploaded files are deleted when done
-        for path, name in save_uploads(files, folder):
+        for path, file_name in save_uploads(files, folder):
             # library=None: read the library's name from the letter; the file name is the fallback
-            letters = cr.analyze_file(path, None, PurePosixPath(name).name, fallback=library_from_name(name))
+            letters = cr.analyze_file(path, None, PurePosixPath(file_name).name,
+                                      fallback=library_from_name(file_name))
             if not letters:  # from an excluded library: leave no trace of it
                 skipped += 1
                 continue
@@ -212,7 +216,7 @@ def analyze_uploads(files):
                 new_prints.append(sha)
                 new_rows += letters
         if new_rows:
-            findings.add(new_prints, public_summary(to_dataframe(new_rows)))
+            findings.add(new_prints, public_summary(to_dataframe(new_rows)), name, title)
     return rows, prints, len(new_rows), skipped
 
 
@@ -504,10 +508,12 @@ SOURCE_FILES = [
     ("keywords.py", "The 30 behavior groups, their keywords, the context rules, and the severity tiers."),
     ("app.py", "The web site: uploads, the pandas statistics, the Matplotlib charts, Community Findings "
                "and the admin page."),
-    ("findings.py", "The running totals and shared findings on Community Findings: counts only, "
+    ("findings.py", "The running totals, the Community Board and shared findings: counts only, "
                     "kept in an SQLite database."),
     ("pages.py", "The HTML pages, and the facts and sources on the Why it matters and Get the records tabs."),
-    ("test_app.py", "Automated tests run on the 66 sample letters."),
+    ("colorado_libraries.py", "The goal on the progress bar, and more Colorado library systems the analysis "
+                              "recognizes."),
+    ("test_app.py", "Automated tests run on the 62 sample letters."),
 ]
 CODE_FORMATTER = HtmlFormatter(style="github-dark", linenos="table", cssclass="code")
 
@@ -569,6 +575,15 @@ def ensure_example():
 
 # ---------------------------------------------------------------- pages
 
+def progress():
+    """Progress toward the goal of letters from every Colorado public library system:
+    how many different libraries have had letters uploaded, out of colorado_libraries.GOAL."""
+    reached = sorted(name for name in findings.totals()["libraries"] if name != "Unknown")
+    goal = colorado_libraries.GOAL
+    return {"reached": len(reached), "goal": goal, "names": reached,
+            "percent": min(100, round(100 * len(reached) / goal, 1))}
+
+
 @app.context_processor
 def shared_values():
     """Values every page template can use: colors, the tab bar and the logo."""
@@ -582,7 +597,8 @@ def analyze_page(**values):
     return render_template("analyze.html", active="analyze", max_mb=MAX_UPLOAD_MB,
                            sample_count=len(sample_files()), sample_libraries=sample_library_count(),
                            illustration=pages.ILLUSTRATION,
-                           min_post=MIN_POST_LETTERS, **values)
+                           min_post=MIN_POST_LETTERS, progress=progress(),
+                           contributor=session.get("contributor", ""), **values)
 
 
 def skipped_note(skipped):
@@ -632,8 +648,12 @@ def analyze():
     files = [f for f in request.files.getlist("letters") if f.filename]
     if not files:
         return analyze_page(error="Choose one or more PDF, TXT or ZIP files first.")
+    # The uploader's name and title for the Community Board, cleaned of emails, phone numbers and links
+    name = findings.clean_text(request.form.get("name"), 40)
+    title = findings.clean_text(request.form.get("title"), 90)
+    session["contributor"] = name  # remembered, so the name is filled in next time
     try:
-        rows, prints, added, skipped = analyze_uploads(files)
+        rows, prints, added, skipped = analyze_uploads(files, name, title)
     except zipfile.BadZipFile:
         return analyze_page(error="One of the ZIP files is damaged or isn't really a ZIP file.")
     return report(rows, prints, added, skipped)
@@ -702,7 +722,9 @@ def findings_page(message=None, status=200):
     """The Community Findings tab, with an optional message at the top."""
     ensure_example()
     return render_template("findings.html", active="findings", posts=findings.posts(),
-                           combined=combined_view(), message=message), status
+                           combined=combined_view(), message=message, progress=progress(),
+                           board=findings.contributions(BOARD_SIZE),
+                           contributors=findings.contributor_count()), status
 
 
 @app.route("/findings")
@@ -779,6 +801,7 @@ def admin():
     if not is_admin():
         return render_template("admin_login.html", active=None, enabled=bool(ADMIN_PASSWORD), error=None)
     return render_template("admin.html", active=None, totals=findings.totals(), posts=findings.posts(),
+                           board=findings.contributions(BOARD_SIZE),
                            temporary=ON_RENDER and not os.environ.get("DATA_DIR"))
 
 
@@ -812,6 +835,14 @@ def admin_logout():
 @admin_only
 def admin_delete_post(number):
     findings.delete_post(number)
+    return redirect("/admin", code=303)
+
+
+@app.route("/admin/board/<int:number>/delete", methods=["POST"])
+@admin_only
+def admin_delete_contribution(number):
+    """Take an upload off the Community Board (its letters stay in the totals)."""
+    findings.delete_contribution(number)
     return redirect("/admin", code=303)
 
 

@@ -50,9 +50,28 @@ The site has five tabs:
 - **Get the records:** how to request suspension letters under the Colorado Open Records Act
   (CORA) and other states' public records laws, a request template that fills itself in, and
   who handles requests for each Colorado library in the sample.
-- **Community Findings:** running totals and charts of every letter uploaded so far, and
-  results people chose to share. (The old `/board` address sends visitors here.)
+- **Community Findings:** a progress bar toward the goal of letters from every public library
+  system in Colorado, the Community Board of who uploaded what, running totals and charts of
+  every letter uploaded so far, and results people chose to share. (The old `/board` address
+  sends visitors here.)
 - **How it works:** each step, and the code of every Python file.
+
+## Progress bar and Community Board
+- **Progress bar:** the goal is suspension letters from every public library system in
+  Colorado. The bar shows how many different library systems have had letters uploaded, out of
+  `GOAL` in `colorado_libraries.py` (110, the number of public libraries in the Colorado State
+  Library's 2025 annual report). A letter counts toward a library only if the analysis
+  recognizes the library's name. `colorado_libraries.py` lists about 55 more Colorado systems
+  beyond the 11 in the sample. The list isn't complete yet; add a library there to have its
+  letters recognized.
+- **Community Board:** when uploading, a person can give a name or nickname and a title (both
+  optional; no account needed). Each upload that adds new letters goes on the board: who,
+  the title, when, how many letters and which libraries. The name is remembered for that
+  person's next upload. Email addresses, phone numbers and links are taken out of names and
+  titles. The letters themselves are never shown; they are deleted after the analysis.
+- **Many users at once:** the database runs in SQLite's WAL mode, so visitors can read the
+  totals while an upload is being saved. Uploads are added one at a time, so no letter is
+  counted twice. The board lists the newest 100 uploads (`BOARD_SIZE` in `app.py`).
 
 ## Community Findings and the admin page
 Uploaded letters are not kept. Each upload is analyzed in a temporary folder that is deleted
@@ -69,8 +88,9 @@ Library and reason names come from the project's fixed lists, never from a lette
 words. File names, letter text, flagged words and exact dates are left out, a shared finding
 needs at least 5 letters, and the title is cleaned of email addresses, phone numbers and links.
 
-The administrator's page, `/admin`, shows the totals and the shared findings. There, the
-administrator can take down a shared finding, or start the totals over (after test uploads,
+The administrator's page, `/admin`, shows the totals, the Community Board and the shared
+findings. There, the administrator can remove an upload from the board (its letters stay in the
+totals), take down a shared finding, or start the totals and the board over (after test uploads,
 for example). There are no letters to see or download, because none are kept. Set the password with
 the `ADMIN_PASSWORD` environment variable; without one, the admin page is off. `data/` is in
 `.gitignore`, so the totals are never committed.
@@ -104,7 +124,8 @@ To try the admin page on your own computer:
 
 ## Files
 - `app.py`: the web app (Flask, pandas, Matplotlib), Community Findings and the admin page
-- `findings.py`: the Community Findings running totals and shared findings (SQLite); no letters are kept
+- `findings.py`: the running totals, the Community Board and shared findings (SQLite); no letters are kept
+- `colorado_libraries.py`: the progress bar's goal, and more Colorado library systems to recognize
 - `pages.py`: the HTML pages, and the facts and sources on the information tabs
 - `render.yaml`: settings for hosting the app on Render
 - `count_reasons.py`: reads letters and finds the reasons in each one

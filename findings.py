@@ -8,6 +8,10 @@ running totals, and the Community Findings charts are drawn from them. People
 can also share the counts from their own upload as a "finding" card, with a
 title they write.
 
+The Community Board lists every upload that added letters: the name the person
+gave (or "Anonymous"), an optional title, when, how many letters and which
+libraries. The board shows who contributed what; the letters themselves stay private.
+
 Nothing kept here can be traced to a person: no letters, names, file names,
 letter text or exact dates. The one other thing kept is a fingerprint of each
 counted file (its SHA-256 hash), a fixed-length code that can't be turned back
@@ -42,6 +46,14 @@ CREATE TABLE IF NOT EXISTS uploads (
     added_at TEXT NOT NULL,
     letters  INTEGER NOT NULL        -- how many new letters the upload added to the totals
 );
+CREATE TABLE IF NOT EXISTS contributions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    name       TEXT NOT NULL,        -- the name the uploader typed, or "Anonymous"
+    title      TEXT,                 -- an optional title for the upload
+    letters    INTEGER NOT NULL,     -- how many new letters it added to the totals
+    libraries  TEXT NOT NULL         -- JSON: {library: letters} for this upload
+);
 CREATE TABLE IF NOT EXISTS posts (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at  TEXT NOT NULL,
@@ -65,6 +77,8 @@ def setup(folder):
     FOLDER.mkdir(parents=True, exist_ok=True)
     with database() as db:
         db.executescript(SCHEMA)
+        # WAL mode lets many visitors read the totals while an upload is being saved
+        db.execute("PRAGMA journal_mode=WAL")
 
 
 @contextmanager
@@ -108,11 +122,14 @@ def not_counted_yet(prints):
     return set(prints) - counted
 
 
-def add(prints, summary):
-    """Add an upload's counts to the running totals, and remember its files as counted.
+def add(prints, summary, name="", title=""):
+    """Add an upload's counts to the running totals, remember its files as counted,
+    and put the upload on the Community Board.
 
     prints  -- fingerprints of the files whose letters are in `summary`
-    summary -- the counts, as made by public_summary() in app.py"""
+    summary -- the counts, as made by public_summary() in app.py
+    name    -- the uploader's name for the board ("" means Anonymous)
+    title   -- an optional title for the upload"""
     with database() as db:
         db.executemany("INSERT OR IGNORE INTO counted_files VALUES (?)", [(p,) for p in prints])
         rows = [("letters", "", summary["letters"]), ("counted", "", summary["counted"])]
@@ -120,6 +137,9 @@ def add(prints, summary):
         db.executemany("INSERT INTO totals VALUES (?, ?, ?) "
                        "ON CONFLICT (measure, name) DO UPDATE SET count = count + excluded.count", rows)
         db.execute("INSERT INTO uploads (added_at, letters) VALUES (?, ?)", (now(), summary["letters"]))
+        db.execute("INSERT INTO contributions (created_at, name, title, letters, libraries) VALUES (?, ?, ?, ?, ?)",
+                   (now(), clean_text(name, 40) or "Anonymous", clean_text(title, 90),
+                    summary["letters"], json.dumps(summary["libraries"])))
 
 
 def totals():
@@ -140,11 +160,35 @@ def totals():
 
 
 def start_over():
-    """Clear the running totals (for example, after test uploads). Posts are kept."""
+    """Clear the running totals and the Community Board (for example, after test
+    uploads). Shared findings are kept."""
     with database() as db:
+        db.execute("DELETE FROM contributions")
         db.execute("DELETE FROM totals")
         db.execute("DELETE FROM counted_files")
         db.execute("DELETE FROM uploads")
+
+
+# ---------------------------------------------------------------- the Community Board
+
+def contributions(limit=100):
+    """The newest `limit` uploads on the Community Board, newest first, as dicts with
+    id, created_at, name, title, letters and libraries ({library: letters})."""
+    with database() as db:
+        rows = db.execute("SELECT * FROM contributions ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(row, libraries=json.loads(row["libraries"])) for row in rows]
+
+
+def contributor_count():
+    """How many different names have added letters (everyone posting as Anonymous counts once)."""
+    with database() as db:
+        return db.execute("SELECT COUNT(DISTINCT lower(name)) FROM contributions").fetchone()[0]
+
+
+def delete_contribution(number):
+    """Take an upload off the Community Board. Its letters stay in the totals."""
+    with database() as db:
+        db.execute("DELETE FROM contributions WHERE id = ?", (number,))
 
 
 # ---------------------------------------------------------------- shared findings (posts)

@@ -61,8 +61,9 @@ def txt_letters(count, patron="Jordan Q. Patron"):
             for i in range(count)]
 
 
-def upload(client, letters):
-    return client.post("/analyze", data={"letters": letters}, content_type="multipart/form-data")
+def upload(client, letters, **fields):
+    """Upload letters on the Analyze tab; `fields` are other form fields, like name and title."""
+    return client.post("/analyze", data={"letters": letters, **fields}, content_type="multipart/form-data")
 
 
 def run_id_of(html):
@@ -343,7 +344,8 @@ def test_letters_are_not_kept(client):
     """After an upload, the data folder holds only the totals database, and nothing
     in it comes from a letter: no names, contact details, file names or text."""
     upload(client, txt_letters(6))
-    assert [f.name for f in findings.FOLDER.iterdir()] == ["findings.sqlite3"]
+    # (findings.sqlite3-wal and -shm are SQLite's working files for the same database)
+    assert {f.name.split("-")[0] for f in findings.FOLDER.iterdir()} == {"findings.sqlite3"}
     stored = everything_stored()
     assert "Aurora" in stored  # the counts are there
     for private in ("Jordan", "Patron", "Ban letter", "jordan@example.com", "303-555-0100",
@@ -487,3 +489,54 @@ def test_old_board_address_moves_to_findings(client):
 ])
 def test_clean_text(typed, cleaned):
     assert findings.clean_text(typed, 90) == cleaned
+
+
+# ---------------------------------------------------------------- Community Board and progress
+
+def test_board_shows_who_added_what(client):
+    """Each upload that adds letters goes on the Community Board with the uploader's name and title."""
+    upload(client, txt_letters(3), name="Sam R.", title="Aurora letters from a CORA request")
+    html = client.get("/findings").get_data(as_text=True)
+    assert "Community Board" in html and "Sam R." in html
+    assert "added 3 letters" in html and "Aurora letters from a CORA request" in html
+    assert "Aurora (3)" in html
+    assert "Jordan" not in html  # the patron named in the letters never appears
+
+
+def test_board_name_is_optional_and_cleaned(client):
+    upload(client, txt_letters(2))
+    upload(client, txt_letters(2, patron="Casey Patron"), name="sam@example.com Sam 303-555-0100")
+    board = findings.contributions()
+    assert [b["name"] for b in board] == ["Sam", "Anonymous"]  # newest first; email and phone removed
+    assert findings.contributor_count() == 2
+
+
+def test_name_is_remembered(client):
+    upload(client, txt_letters(1), name="Robin")
+    assert 'value="Robin"' in client.get("/").get_data(as_text=True)
+
+
+def test_repeat_upload_adds_nothing_to_board(client):
+    upload(client, txt_letters(2), name="Sam")
+    upload(client, txt_letters(2), name="Sam")  # the same files again
+    assert len(findings.contributions()) == 1
+
+
+def test_progress_toward_every_colorado_library(client):
+    """The progress bar counts each library system with letters, out of the goal."""
+    html = client.get("/").get_data(as_text=True)
+    assert f"0</span> <span class=\"muted\">of {app.colorado_libraries.GOAL}" in html
+    pueblo = [(io.BytesIO(b"Pueblo City-County Library District\nOn May 1, 2026 a patron threatened staff."),
+               "letter.txt")]
+    upload(client, txt_letters(1) + pueblo)
+    p = app.progress()
+    assert p["reached"] == 2 and p["names"] == ["Aurora", "Pueblo City-County Library District"]
+    assert "Pueblo City-County Library District" in client.get("/findings").get_data(as_text=True)
+
+
+def test_admin_can_remove_board_entries(client):
+    upload(client, txt_letters(2), name="Spam Name")
+    client.post("/admin/login", data={"password": PASSWORD})
+    number = findings.contributions()[0]["id"]
+    client.post(f"/admin/board/{number}/delete")
+    assert findings.contributions() == [] and findings.totals()["letters"] == 2  # totals are kept

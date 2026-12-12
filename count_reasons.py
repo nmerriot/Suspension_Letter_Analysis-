@@ -26,6 +26,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from keywords import KEYWORDS, SEVERITY, NOT_IF_BEFORE, NOT_IF_AFTER  # see keywords.py
+import colorado_libraries  # more Colorado library systems, and the site's goal
 
 # Stop early if a keyword group is missing from SEVERITY, or listed twice
 ranked = [group for _, _, groups in SEVERITY for group in groups]
@@ -85,6 +86,8 @@ LIBRARY_NAMES = {
     "louisville": ["louisville public library"],
     "westminster": ["city of westminster", "westminster public library"],
 }
+# Add the other Colorado library systems listed in colorado_libraries.py
+LIBRARY_NAMES.update({library: names for library, (_, names) in colorado_libraries.LIBRARIES.items()})
 # Libraries left out of the analysis: their letters are skipped, so nothing from
 # them is counted, kept or shown. They stay in LIBRARY_NAMES so their letters are
 # recognized (and not counted as "unknown").

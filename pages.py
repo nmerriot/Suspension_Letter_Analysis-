@@ -433,6 +433,20 @@ LAYOUT = """<!DOCTYPE html>
   .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
   /* shared findings */
+  /* progress toward every Colorado library */
+  .progress { background: #0e1d18; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .progress .track { height: 16px; border-radius: 99px; background: #08130f; border: 1px solid var(--line); overflow: hidden; margin: 10px 0 6px; }
+  .progress .fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--green), var(--teal));
+                    box-shadow: 0 0 14px rgba(61, 220, 151, .45); min-width: 6px; }
+  .progress .big { font-size: 26px; font-weight: 800; color: var(--green); }
+  /* the Community Board */
+  .board { list-style: none; padding: 0; margin: 0; }
+  .board li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .board .who { font-weight: 700; color: var(--teal); }
+  .board .what { color: var(--text); }
+  .board .when { color: var(--muted); font-size: 13px; text-align: right; }
+  .board .libs { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; grid-column: 1 / -1; }
   .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
   .post { background: #0e1d18; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
   .post.example { border-style: dashed; }
@@ -475,7 +489,7 @@ LAYOUT = """<!DOCTYPE html>
   footer a { color: var(--muted); }
   {% block css %}{% endblock %}
   @media (max-width: 860px) {
-    .hero, .two, .upload { grid-template-columns: 1fr; } .hero h1, .pagehead h1 { font-size: 30px; }
+    .hero, .two, .upload, .fields { grid-template-columns: 1fr; } .hero h1, .pagehead h1 { font-size: 30px; }
     .posts { grid-template-columns: 1fr; } .topin, .hero, .pagehead, main { padding-left: 18px; padding-right: 18px; }
   }
 </style></head><body>
@@ -503,6 +517,19 @@ MACROS = """
 </ul>
 {% endmacro %}
 
+{% macro progress_bar(p) %}
+<div class="progress">
+  <div class="row" style="margin: 0; justify-content: space-between">
+    <span><span class="big">{{ p.reached }}</span> <span class="muted">of {{ p.goal }} Colorado public library systems have letters here</span></span>
+    <b style="color: var(--teal)">{{ p.percent }}%</b>
+  </div>
+  <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="{{ p.goal }}" aria-valuenow="{{ p.reached }}"
+       aria-label="Colorado library systems reached"><div class="fill" style="width: {{ p.percent }}%"></div></div>
+  <p class="muted small" style="margin: 0">Goal: suspension letters from every public library system in Colorado.
+  {% if p.names %}Reached so far: {{ p.names|join(", ") }}.{% else %}No library reached yet: be the first to upload letters.{% endif %}</p>
+</div>
+{% endmacro %}
+
 {% macro post_card(p) %}
 {% set s = p.summary %}
 <article class="post{% if p.example %} example{% endif %}" id="post-{{ p.id }}">
@@ -524,7 +551,7 @@ MACROS = """
 {% endmacro %}
 """
 
-ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card with context %}
+ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card, progress_bar with context %}
 {% block title %}Analyze letters{% endblock %}
 {% block body %}
 <header class="hero">
@@ -556,6 +583,12 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
        Each letter's library is read from the letter itself (its letterhead), so files can have any name.</p>
     </div>
     <button class="button" type="submit">Analyze uploaded letters</button>
+    <div class="fields">
+      <div><label for="name">Your name or nickname, shown on the Community Board (optional)</label>
+        <input type="text" id="name" name="name" maxlength="40" value="{{ contributor }}" placeholder="Anonymous"></div>
+      <div><label for="upload-title">Title for this upload (optional)</label>
+        <input type="text" id="upload-title" name="title" maxlength="90" placeholder="e.g. Pueblo letters from a 2025 records request"></div>
+    </div>
   </form>
   <p class="notice" style="margin-top: 14px"><b>What happens to your letters:</b> they are analyzed, then deleted right
    away. Nothing is saved from them except counts (letters per library, reason, severity tier and month), which are
@@ -567,6 +600,7 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card w
     <span class="muted">Mock letters from {{ sample_libraries }} Colorado library systems (never added to the totals)</span>
   </form>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <div style="margin-top: 16px">{{ progress_bar(progress) }}</div>
 </section>
 
 {% if stats %}
@@ -936,7 +970,7 @@ RECORDS = """{% extends "layout.html" %}
 </script>
 {% endblock %}"""
 
-FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card with context %}
+FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card, progress_bar with context %}
 {% block title %}Community Findings{% endblock %}
 {% block body %}
 <header class="pagehead" style="--accent: var(--teal)">
@@ -948,6 +982,24 @@ FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card 
 </header>
 <main>
 {% if message %}<p class="error">{{ message }}</p>{% endif %}
+
+<section style="--accent: var(--green)">
+  <h2><span class="dot"></span>Progress: every library in Colorado</h2>
+  {{ progress_bar(progress) }}
+</section>
+
+<section style="--accent: var(--violet)" id="board">
+  <h2><span class="dot"></span>Community Board</h2>
+  <p class="muted">Who has added letters, and from which libraries. {{ contributors }}
+  {{ "person has" if contributors == 1 else "people have" }} contributed so far. Only counts are shown: the letters
+  themselves are deleted after they're analyzed.</p>
+  {% if board %}<ul class="board">{% for b in board %}
+    <li id="upload-{{ b.id }}"><span><span class="who">{{ b.name }}</span>
+        <span class="what"> added {{ b.letters }} {{ "letter" if b.letters == 1 else "letters" }}{% if b.title %}: &ldquo;{{ b.title }}&rdquo;{% endif %}</span></span>
+      <span class="when">{{ b.created_at[:10] }}</span>
+      <span class="libs">{% for lib, n in b.libraries.items() %}{{ lib }} ({{ n }}){{ ", " if not loop.last }}{% endfor %}</span></li>{% endfor %}
+  </ul>{% else %}<p class="muted">Nobody has uploaded letters yet. <a href="/">Be the first</a>.</p>{% endif %}
+</section>
 
 <section class="cta" style="--accent: var(--amber)">
   <div><h2>Help build the picture</h2>
@@ -1091,8 +1143,19 @@ persistent disk (see README.md).</p>{% endif %}
   <form method="post" action="/admin/start-over"
         onsubmit="return confirm('Set every total back to zero? Shared findings stay. This cannot be undone.')">
     <button class="button danger small" type="submit">Start the totals over</button>
-    <span class="muted small">For example after test uploads. Shared findings are not touched.</span>
+    <span class="muted small">For example after test uploads. Also clears the Community Board; shared findings are not touched.</span>
   </form>
+</section>
+
+<section style="--accent: var(--green)">
+  <h2><span class="dot"></span>Community Board</h2>
+  {% if board %}<div class="scroll"><table>
+    <thead><tr><th>Added</th><th>Name</th><th>Title</th><th>Letters</th><th></th></tr></thead>
+    <tbody>{% for b in board %}
+      <tr><td>{{ b.created_at[:16]|replace("T", " ") }}</td><td>{{ b.name }}</td><td>{{ b.title }}</td><td>{{ b.letters }}</td>
+          <td><form method="post" action="/admin/board/{{ b.id }}/delete" onsubmit="return confirm('Take this upload off the Community Board? Its letters stay in the totals.')">
+              <button class="button danger small" type="submit">Remove</button></form></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted">Nobody has uploaded letters yet.</p>{% endif %}
 </section>
 
 <section style="--accent: var(--teal)">

@@ -1,0 +1,58 @@
+LIBRARY SUSPENSION LETTER ANALYZER
+Final Python Project by Nathaniel Merriott
+=========================================
+
+HOW TO OPEN THE WEBSITE
+
+  On a Mac:      Double-click "Open Website (Mac)"
+  On Windows:    Double-click "Open Website (Windows)"
+
+The website opens in your web browser. Keep the small black window
+open while you use it; close that window when you're done.
+
+The first time takes 1-2 minutes, because it installs what the site
+needs (an internet connection is required). After that it opens in
+seconds.
+
+
+IF SOMETHING GETS IN THE WAY
+
+  Mac says the file "can't be opened" or is from an
+  "unidentified developer":
+     Right-click (or Control-click) "Open Website (Mac)", choose Open,
+     then click Open again. You only need to do this once.
+     (On newer macOS: System Settings > Privacy & Security >
+     "Open Anyway".)
+
+  Windows shows "Windows protected your PC":
+     Click "More info", then "Run anyway".
+
+  It asks for Python:
+     Python 3 is free. Install it from https://www.python.org/downloads/
+     (on Windows, tick "Add Python to PATH" during install), then
+     double-click the Open Website file again.
+
+  The browser didn't open by itself:
+     Go to  http://127.0.0.1:5050  in any browser.
+
+
+WHAT TO TRY
+
+  - "Analyze letters": run the 62 sample letters, or upload your own
+    PDF or TXT letters, and see the reasons counted by library.
+  - "How it works": every step, with the code of each Python file.
+  - The information tabs on library safety and public records.
+
+Everything runs on your own computer. Uploaded letters are read and
+then deleted; only the counts are kept.
+
+
+WHAT'S IN THIS FOLDER
+
+  app.py, pages.py      the website
+  count_reasons.py      reads each letter and finds the reasons
+  keywords.py           the reasons and the words for each one
+  findings.py           the running totals (Community Findings)
+  suspension_letters/   the 62 mock letters used as sample data
+  test_app.py           automated tests
+  README.md             full technical documentation
