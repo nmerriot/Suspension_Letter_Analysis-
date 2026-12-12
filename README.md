@@ -116,6 +116,12 @@ On a Mac, use `python3` and `pip3` if `python` and `pip` aren't found.
    It prints counts for each library and saves `results.csv`.
 4. Run the tests with `python -m pytest -v`.
 
+## View it online (read-only)
+A read-only copy of the website, showing the report on the 62 sample letters and every tab,
+is at https://nmerriot.github.io/Suspension_Letter_Analysis-/ (GitHub Pages, from the `docs/`
+folder). It can't take uploads. After changing the site, run `python build_static.py` and
+commit `docs/` to update it.
+
 ## Run it online
 `render.yaml` sets the app up for [Render](https://render.com):
 1. Sign up at render.com with your GitHub account, and let Render see this repository.
@@ -137,6 +143,7 @@ To try the admin page on your own computer:
 ## Files
 - `app.py`: the web app (Flask, pandas, Matplotlib), Community Findings and the admin page
 - `findings.py`: the running totals, the Community Board and shared findings (SQLite); no letters are kept
+- `build_static.py`: saves the read-only copy of the website in `docs/` for GitHub Pages
 - `colorado_libraries.py`: the progress bar's goal, and more Colorado library systems to recognize
 - `pages.py`: the HTML pages, and the facts and sources on the information tabs
 - `render.yaml`: settings for hosting the app on Render

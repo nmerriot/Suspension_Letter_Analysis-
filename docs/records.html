@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get the records &middot; Library Suspension Letter Analyzer</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<style>
+  :root {
+    --bg: #0e1211; --card: #161d1b; --line: #29342f; --text: #e3efe8; --muted: #93ab9f;
+    --green: #4abd93; --deep: #20795a; --teal: #22b8c4; --amber: #f5b94a;
+    --coral: #f07560; --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; margin: 0; color: var(--text);
+         background: radial-gradient(1200px 600px at 80% -10%, #1b2e28 0%, var(--bg) 60%) fixed; line-height: 1.5; }
+  a { color: var(--green); }
+  code { background: #0e1613; padding: 1px 5px; border-radius: 4px; color: var(--amber); }
+
+  /* tab bar */
+  .topbar { position: sticky; top: 0; z-index: 20; background: rgba(18, 22, 20, .88); backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--line); }
+  .topin { max-width: 1140px; margin: 0 auto; padding: 10px 32px; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800;
+           font-size: 13px; line-height: 1.15; letter-spacing: .02em; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab { padding: 7px 13px; border-radius: 99px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600;
+         border: 1px solid transparent; display: inline-flex; align-items: center; gap: 7px; }
+  .tab i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .6; }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,.04); }
+  .tab.on { color: var(--c); background: #141d19; border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+  .tab.on i { opacity: 1; box-shadow: 0 0 10px var(--c); }
+
+  /* page headers */
+  .hero { max-width: 1140px; margin: 0 auto; padding: 32px 32px 12px; display: grid;
+          grid-template-columns: 1.05fr 1fr; gap: 32px; align-items: center; }
+  .pagehead { max-width: 1140px; margin: 0 auto; padding: 36px 32px 8px; }
+  .eyebrow { display: inline-block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+             color: var(--accent, var(--green)); border: 1px solid #2e4b3f; background: #16231e; padding: 4px 10px; border-radius: 99px; }
+  .hero h1, .pagehead h1 { font-size: 40px; line-height: 1.1; margin: 14px 0 12px; letter-spacing: -.02em; }
+  .pagehead h1 { max-width: 860px; }
+  h1 span.glow { background: linear-gradient(90deg, var(--accent, var(--green)), var(--teal)); -webkit-background-clip: text;
+                 background-clip: text; color: transparent; }
+  .hero p, .pagehead p.lead { color: var(--muted); font-size: 17px; margin: 0 0 18px; max-width: 760px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font-size: 13px; padding: 5px 11px; border-radius: 99px; background: #141d19; border: 1px solid var(--line); }
+  .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .hero svg { width: 100%; height: auto; filter: drop-shadow(0 18px 40px rgba(0,0,0,.45)); }
+
+  main { max-width: 1140px; margin: 0 auto; padding: 16px 32px 60px; }
+  section { background: linear-gradient(180deg, #18221e, var(--card)); border: 1px solid var(--line);
+            border-radius: 16px; padding: 22px 26px; margin-bottom: 22px; position: relative; overflow: hidden; }
+  section::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent, var(--green)); }
+  h2 { margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  h2 .dot { width: 12px; height: 12px; border-radius: 4px; background: var(--accent, var(--green)); flex: none; }
+  h3 { font-size: 15px; color: var(--muted); margin: 4px 0 8px; }
+  h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 12px 0 6px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .small { font-size: 13px; }
+
+  /* forms and buttons */
+  .upload { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; }
+  .drop { border: 2px dashed #374f45; border-radius: 12px; padding: 16px; background: #121917; }
+  input[type=file] { color: var(--muted); font-size: 14px; }
+  input[type=file]::file-selector-button { background: #22322c; color: var(--text); border: 1px solid #374f45;
+       border-radius: 8px; padding: 8px 14px; margin-right: 12px; cursor: pointer; }
+  input[type=text], input[type=password], input[type=date], input[type=number], select, textarea {
+       background: #0e1512; color: var(--text); border: 1px solid #374f45; border-radius: 9px; padding: 9px 11px;
+       font: inherit; font-size: 14px; width: 100%; }
+  textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  .button { display: inline-block; background: linear-gradient(135deg, var(--green), var(--deep)); color: #080f0c; font-weight: 700;
+            border: 0; border-radius: 10px; padding: 11px 18px; font-size: 15px; cursor: pointer; text-decoration: none;
+            box-shadow: 0 6px 18px rgba(52, 211, 153, .12); }
+  .button:hover { filter: brightness(1.08); }
+  .button.secondary { background: transparent; color: var(--teal); border: 1px solid var(--teal); box-shadow: none; }
+  .button.amber { background: linear-gradient(135deg, var(--amber), #c98a1c); box-shadow: 0 6px 18px rgba(245, 185, 74, .22); }
+  .button.small { padding: 6px 11px; font-size: 13px; }
+  .button.danger { background: transparent; color: var(--coral); border: 1px solid #7a2e22; box-shadow: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+  .error { background: #3a1712; color: #ffb4a6; border: 1px solid #7a2e22; padding: 10px 14px; border-radius: 10px; }
+  .notice { background: #152324; color: #bdeff3; border: 1px solid #2e4e51; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+  .good { background: #16231e; color: #b9f5da; border: 1px solid #2e4b3f; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+
+  /* number cards: one accent color per card */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .card { background: #121917; border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px;
+          padding: 14px 16px; color: var(--muted); font-size: 14px; }
+  .card b { display: block; font-size: 30px; color: var(--c); line-height: 1.1; margin-bottom: 4px; }
+  .card b.words { font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+  .card:nth-child(5n+1) { --c: var(--green); } .card:nth-child(5n+2) { --c: var(--teal); }
+  .card:nth-child(5n+3) { --c: var(--amber); } .card:nth-child(5n+4) { --c: var(--violet); }
+  .card:nth-child(5n+5) { --c: var(--coral); }
+  .download { display: inline-block; margin-top: 14px; padding: 8px 14px; border-radius: 9px; text-decoration: none;
+              background: #16231e; border: 1px solid #2e4b3f; color: var(--green); font-weight: 600; }
+
+  /* tiles: text cards in a grid */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .tile { background: #121917; border: 1px solid var(--line); border-left: 3px solid var(--c, var(--green)); border-radius: 12px;
+          padding: 14px 16px; font-size: 14px; color: var(--muted); }
+  .tile b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+  .tile .big { display: block; font-size: 22px; font-weight: 800; color: var(--c, var(--green)); margin-bottom: 2px; }
+  .tiles > :nth-child(5n+1) { --c: var(--green); } .tiles > :nth-child(5n+2) { --c: var(--teal); }
+  .tiles > :nth-child(5n+3) { --c: var(--amber); } .tiles > :nth-child(5n+4) { --c: var(--coral); }
+  .tiles > :nth-child(5n+5) { --c: var(--violet); }
+
+  /* call to action banner */
+  .cta { background: linear-gradient(120deg, #1d2317, #16231e 55%, #152324); display: flex; gap: 20px; align-items: center;
+         justify-content: space-between; flex-wrap: wrap; }
+  .cta p { margin: 4px 0 0; color: var(--muted); max-width: 640px; }
+  .cta h2 { margin: 0; }
+
+  /* timeline */
+  .timeline { margin: 6px 0 0 8px; border-left: 2px solid var(--line); }
+  .event { position: relative; padding: 0 0 20px 24px; }
+  .event::before { content: ""; position: absolute; left: -8px; top: 5px; width: 14px; height: 14px; border-radius: 50%;
+                   background: var(--c, var(--coral)); box-shadow: 0 0 0 4px var(--card); }
+  .event.staff { --c: var(--coral); } .event.patrons { --c: var(--amber); } .event.none { --c: var(--teal); }
+  .event .when { color: var(--c); font-weight: 700; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  .event b { display: block; font-size: 16px; margin: 2px 0 4px; }
+  .event p { margin: 0 0 4px; color: var(--muted); font-size: 14px; max-width: 820px; }
+  .event .src { font-size: 12px; }
+
+  /* tables */
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
+  th, td { border: 0; border-bottom: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  thead th { background: #16231e; color: var(--green); font-weight: 600; position: sticky; top: 0; }
+  tbody th { color: var(--text); font-weight: 600; }
+  tbody tr:nth-child(even) { background: rgba(255,255,255,.02); }
+  tbody tr:hover { background: rgba(52, 211, 153, .07); }
+  table.dataframe { border: 0; }
+  .scroll { overflow-x: auto; border-radius: 10px; }
+  .tall { max-height: 640px; overflow: auto; }
+  img.chart { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* shared findings */
+  /* progress toward every Colorado library */
+  .progress { background: #121917; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .progress .track { height: 16px; border-radius: 99px; background: #0b100e; border: 1px solid var(--line); overflow: hidden; margin: 10px 0 6px; }
+  .progress .fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--green), var(--teal));
+                    box-shadow: 0 0 14px rgba(61, 220, 151, .2); min-width: 6px; }
+  .progress .big { font-size: 26px; font-weight: 800; color: var(--green); }
+  /* the Community Board */
+  .board { list-style: none; padding: 0; margin: 0; }
+  .board li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .board .who { font-weight: 700; color: var(--teal); }
+  .board .what { color: var(--text); }
+  .board .when { color: var(--muted); font-size: 13px; text-align: right; }
+  .board .libs { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  .meter { display: inline-block; width: 70px; height: 8px; border-radius: 99px; background: #0b100e;
+           border: 1px solid var(--line); vertical-align: middle; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--coral); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; grid-column: 1 / -1; }
+  .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  .post { background: #121917; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .post.example { border-style: dashed; }
+  .post header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .post h3 { color: var(--text); font-size: 17px; margin: 0; }
+  .post .meta { margin: 2px 0 10px; font-size: 13px; color: var(--muted); }
+  .badge { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 3px 8px; border-radius: 99px;
+           border: 1px solid var(--violet); color: var(--violet); white-space: nowrap; }
+  .nums { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .nums b { color: var(--text); font-size: 15px; }
+  .stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--line); }
+  .bars { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+  .bars li { display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr 32px; gap: 8px; align-items: center; padding: 3px 0; }
+  .bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .bar { height: 8px; background: #0b100e; border-radius: 4px; overflow: hidden; }
+  .bars .bar i { display: block; height: 100%; border-radius: 4px; }
+  .bars .n { text-align: right; color: var(--muted); }
+  .bars .more { display: block; color: var(--muted); font-size: 12px; }
+
+  /* How it works */
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 6px 0 18px; }
+  .step { background: #121917; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 14px; color: var(--muted); }
+  .step b { display: block; color: var(--text); margin: 6px 0 4px; font-size: 15px; }
+  .step .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+               background: var(--c); color: #080f0c; font-weight: 800; font-size: 13px; }
+  .step code { font-size: 12px; }
+  .step:nth-child(5n+1) { --c: var(--green); } .step:nth-child(5n+2) { --c: var(--teal); }
+  .step:nth-child(5n+3) { --c: var(--amber); } .step:nth-child(5n+4) { --c: var(--coral); }
+  .step:nth-child(5n+5) { --c: var(--violet); }
+  details.file { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #121917; overflow: hidden; }
+  details.file summary { cursor: pointer; padding: 12px 16px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  details.file summary:hover { background: rgba(52, 211, 153, .06); }
+  details.file summary .fname { font-family: ui-monospace, Menlo, monospace; color: var(--green); font-weight: 700; }
+  details.file summary .lines { font-size: 12px; color: var(--amber); }
+  details.file summary .desc { color: var(--muted); font-size: 14px; flex-basis: 100%; }
+  .codebox { max-height: 560px; overflow: auto; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .codebox .raw { display: block; padding: 8px 16px; font-size: 13px; }
+  .navlink { display: inline-block; margin-top: 16px; color: var(--green); text-decoration: none; font-weight: 600; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 10px 0 40px; }
+  footer a { color: var(--muted); }
+  
+  @media (max-width: 860px) {
+    .hero, .two, .upload, .fields { grid-template-columns: 1fr; } .hero h1, .pagehead h1 { font-size: 30px; }
+    .posts { grid-template-columns: 1fr; } .topin, .hero, .pagehead, main { padding-left: 18px; padding-right: 18px; }
+  }
+</style></head><body>
+<div style="background:#20795a;color:#fff;padding:9px 16px;text-align:center;font-size:14px">
+  Read-only copy of the website, showing the report on the 62 sample letters.
+  Uploading letters and the community features need the full app:
+  see <a style="color:#fff;font-weight:700" href="https://github.com/nmerriot/Suspension_Letter_Analysis-">the code on GitHub</a> to run it.
+</div>
+<nav class="topbar"><div class="topin">
+  <a class="brand" href="index.html"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+<rect x="3" y="5" width="18" height="23" rx="3" fill="#34d399"/><rect x="6" y="9" width="12" height="2.5" rx="1" fill="#0b1512"/>
+<rect x="6" y="14" width="8" height="2.5" rx="1" fill="#0b1512"/><circle cx="21" cy="19" r="6.5" fill="#0b1512" stroke="#f5b94a" stroke-width="2.6"/>
+<line x1="25.6" y1="23.6" x2="29.5" y2="27.5" stroke="#f5b94a" stroke-width="3" stroke-linecap="round"/></svg><span>Library Suspension<br>Letter Analyzer</span></a>
+  <div class="tabs">
+    <a class="tab" style="--c: var(--green)" href="index.html"><i></i>Analyze letters</a>
+    <a class="tab" style="--c: var(--coral)" href="why.html"><i></i>Why it matters</a>
+    <a class="tab on" style="--c: var(--amber)" href="records.html"><i></i>Get the records</a>
+    <a class="tab" style="--c: var(--teal)" href="findings.html"><i></i>Community Findings</a>
+    <a class="tab" style="--c: var(--violet)" href="how.html"><i></i>How it works</a>
+  </div>
+</div></nav>
+
+<header class="pagehead" style="--accent: var(--amber)">
+  <span class="eyebrow">Get the records</span>
+  <h1>The data exists. <span class="glow">Ask for it.</span></h1>
+  <p class="lead">Suspension letters sit in library files across Colorado and the country, and public records laws
+  give anyone the right to ask for them. This site is a call to action: request your library's suspension letters,
+  upload them here, and their counts join the totals on <a href="findings.html">Community Findings</a>. The more libraries
+  people request from, the clearer the picture gets.</p>
+</header>
+<main>
+
+<section style="--accent: var(--coral)">
+  <h2><span class="dot"></span>Be ready to go back and forth</h2>
+  <p>Records custodians read requests closely, and a vague request, or one that would reveal who a patron is, is easy
+  to deny or delay. Expect several emails before you get letters: questions about dates, fee estimates, redactions.
+  That's normal. A precise, polite and persistent request usually gets there. The tips below are aimed at the most
+  common reasons for denial.</p>
+  <div class="tiles">
+    <div class="tile"><b>Ask for redactions, not secrecy</b>Colorado keeps information that identifies library users
+      confidential (C.R.S. 24-90-119). Offer up front to accept letters with names, addresses and card numbers blacked out.</div>
+    <div class="tile"><b>Ask for records that already exist</b>Custodians don't have to create new records. Ask for the
+      letters themselves, or an existing suspension log, not for counts they'd have to compile.</div>
+    <div class="tile"><b>Be specific</b>Name the library, the kind of record and a date range. "All patron suspension
+      letters, January 2024 to December 2025" is easy to fill; "anything about bans" is not.</div>
+    <div class="tile"><b>Ask about fees first</b>Ask for an estimate above an amount you choose, and narrow the dates
+      if it's too high. Ask for PDFs by email to avoid copy fees.</div>
+    <div class="tile"><b>Keep a log</b>Write down when you sent the request and every reply. If the deadline passes,
+      send a polite follow-up that names the date.</div>
+  </div>
+</section>
+
+<section style="--accent: var(--green)">
+  <h2><span class="dot"></span>Colorado: the Colorado Open Records Act (CORA)</h2>
+  <div class="tiles">
+    <div class="tile"><span class="big">Anyone</span><b>can ask</b>Any person may inspect public records. You don't have
+      to say why you want them.</div>
+    <div class="tile"><span class="big">3 working days</span><b>to answer</b>The custodian can extend that by up to 7
+      more working days for extenuating circumstances, but must tell you in writing within the first 3.</div>
+    <div class="tile"><span class="big">First hour free</span><b>then up to $41.37 an hour</b>The statewide limit on research
+      and retrieval fees since July 1, 2024. Copies cost up to 25&cent; a page, and a deposit may be required.</div>
+    <div class="tile"><span class="big">Patron privacy</span><b>names stay confidential</b>Library user records are exempt
+      from CORA (C.R.S. 24-90-119), which is why asking for redacted letters matters.</div>
+    <div class="tile"><span class="big">If denied</span><b>ask why, in writing</b>You can request a written statement of
+      the grounds, citing the law (C.R.S. 24-72-204(4)). To take it to district court you must first give the custodian
+      written notice at least 14 days before filing.</div>
+  </div>
+  <p class="muted small" style="margin-top: 14px">Sources:
+    <a href="https://content.leg.colorado.gov/sites/default/files/colorado-open-records-act-cora.pdf" target="_blank" rel="noopener">CORA summary (Colorado Legislative Council)</a>,
+    <a href="https://colorado.public.law/statutes/crs_24-72-203" target="_blank" rel="noopener">C.R.S. 24-72-203</a>,
+    <a href="https://leg.colorado.gov/publications/colorado-open-records-act-maximum-hourly-research-and-retrieval-fee" target="_blank" rel="noopener">2024 fee limit</a>,
+    <a href="https://colorado.public.law/statutes/crs_24-90-119" target="_blank" rel="noopener">C.R.S. 24-90-119 (privacy of library user records)</a>,
+    <a href="https://coloradofoic.org/" target="_blank" rel="noopener">Colorado Freedom of Information Coalition</a>.
+    This is general information, not legal advice.</p>
+</section>
+
+<section style="--accent: var(--amber)">
+  <h2><span class="dot"></span>Step by step</h2>
+  <div class="steps">
+    <div class="step"><span class="num">1</span><b>Pick a library</b>Find who handles its records in the contact list below.</div>
+    <div class="step"><span class="num">2</span><b>Send the request</b>Fill in the template below and send it by email or through the library's form.</div>
+    <div class="step"><span class="num">3</span><b>Follow up</b>No answer in 3 working days (Colorado)? Send a polite reminder with the date you sent it.</div>
+    <div class="step"><span class="num">4</span><b>Work it out</b>Answer questions, approve or narrow the fee estimate, accept redactions.</div>
+    <div class="step"><span class="num">5</span><b>Upload &amp; share</b><a href="index.html">Upload the letters</a>, then share your results on <a href="findings.html">Community Findings</a>.</div>
+  </div>
+</section>
+
+<section style="--accent: var(--teal)" id="template">
+  <h2><span class="dot"></span>Request template</h2>
+  <p class="muted">Fill in the boxes and the letter updates itself. Copy it into an email or the library's request form.</p>
+  <div class="two">
+    <div>
+      <label for="law">State</label>
+      <select id="law"><option value="colorado">Colorado (CORA)</option><option value="other">Another state</option></select>
+      <label for="lib">Library</label>
+      <input type="text" id="lib" list="libraries" placeholder="e.g. Denver Public Library">
+      <datalist id="libraries"><option value="Anythink Libraries (Adams County)"><option value="Aurora Public Library"><option value="Bemis Public Library"><option value="Boulder Public Library"><option value="Denver Public Library"><option value="Douglas County Libraries"><option value="Englewood Public Library"><option value="Jefferson County Public Library"><option value="Longmont Public Library"><option value="Louisville Public Library"><option value="Westminster Public Library"><option value="Pikes Peak Library District (Colorado Springs)"></datalist>
+      <label for="from">Letters dated from</label><input type="date" id="from">
+      <label for="to">through</label><input type="date" id="to">
+      <label for="amount">Ask for an estimate if fees will be more than ($)</label><input type="number" id="amount" value="25" min="0">
+    </div>
+    <div>
+      <label for="letter">Your request</label>
+      <textarea id="letter" rows="24"></textarea>
+      <div class="row"><button class="button" type="button" id="copy">Copy the request</button><span class="muted" id="copied"></span></div>
+    </div>
+  </div>
+</section>
+
+<section style="--accent: var(--violet)" id="tracker">
+  <h2><span class="dot"></span>Who is requesting what</h2>
+  <p class="muted">Planning a records request, or already sent one? Add it here so others can choose a different
+  library, and update it when the letters arrive. No account needed.</p>
+  
+  <form method="post" action="/records/track" class="fields" style="align-items: end">
+    <div><label for="t-name">Your name or nickname (optional)</label>
+      <input type="text" id="t-name" name="name" maxlength="40" value="" placeholder="Anonymous"></div>
+    <div><label for="t-library">Library</label>
+      <select id="t-library" name="library" required><option value="">Choose a library</option>
+        <option>Anythink (Adams County)</option><option>Aurora</option><option>Basalt Regional Library</option><option>Bemis (Littleton)</option><option>Berthoud Community Library</option><option>Boulder</option><option>Broomfield (Mamie Doud Eisenhower)</option><option>Bud Werner Memorial Library (Steamboat)</option><option>Buena Vista Public Library</option><option>Cañon City Public Library</option><option>Clear Creek County Library</option><option>Clearview Library District (Windsor)</option><option>Cortez Public Library</option><option>Delta County Libraries</option><option>Denver</option><option>Dolores Library District</option><option>Douglas County</option><option>Durango Public Library</option><option>Eagle Valley Library District</option><option>East Morgan County Library (Brush)</option><option>Elbert County Library District</option><option>Englewood</option><option>Estes Valley Library</option><option>Fort Lupton Public &amp; School Library</option><option>Fort Morgan Public Library</option><option>Garfield County Libraries</option><option>Gilpin County Public Library</option><option>Grand County Library District</option><option>Gunnison County Library District</option><option>Heginbotham Library (Holyoke)</option><option>High Plains Library District (Weld)</option><option>Hinsdale County Library District</option><option>Jefferson County (JCPL)</option><option>Lafayette Public Library</option><option>Lake County Public Library</option><option>Lamar Public Library</option><option>Limon Memorial Library</option><option>Longmont</option><option>Louisville</option><option>Loveland Public Library</option><option>Meeker Regional Library District</option><option>Mesa County Libraries</option><option>Moffat County Libraries</option><option>Montrose Regional Library District</option><option>Nederland Community Library</option><option>Ouray Public Library</option><option>Pikes Peak Library District</option><option>Pine River Library (Bayfield)</option><option>Pitkin County Library</option><option>Poudre River Public Library District</option><option>Pueblo City-County Library District</option><option>Rampart Library District (Woodland Park)</option><option>Rangely Regional Library</option><option>Ridgway Library District</option><option>Rocky Ford Public Library</option><option>Salida Regional Library</option><option>Security Public Library</option><option>Silverton Public Library</option><option>Southern Peaks (Alamosa)</option><option>Spanish Peaks Library District (Walsenburg)</option><option>Sterling Public Library</option><option>Summit County Libraries</option><option>Upper San Juan Library District (Pagosa)</option><option>Vail Public Library</option><option>Westminster</option><option>Wilkinson Public Library (Telluride)</option><option>Woodruff Memorial Library (La Junta)</option></select></div>
+    <div><label for="t-status">Status</label>
+      <select id="t-status" name="status"><option value="planning">Planning to request</option><option value="requested">Request sent</option><option value="received">Letters received</option></select></div>
+    <div><button class="button" type="submit" style="margin-top: 10px">Save</button></div>
+  </form>
+  <p class="muted">Nobody has added a request yet.</p>
+  <p class="muted small">Libraries not in the list can't be recognized in letters yet, so they aren't listed.</p>
+</section>
+
+<section style="--accent: var(--green)" id="contacts">
+  <h2><span class="dot"></span>Where to send it: Colorado libraries</h2>
+  <p class="muted">Library districts answer requests themselves; city libraries usually go through the city clerk.
+  Links checked December 2026. If one moves, search the library's or city's website for "CORA" or "open records".</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Library</th><th>Who handles requests</th><th>How</th><th>Good to know</th></tr></thead>
+    <tbody>
+      <tr><th>Anythink Libraries (Adams County)</th><td>Anythink Libraries</td>
+          <td><a href="https://www.anythinklibraries.org/open-records-request/" target="_blank" rel="noopener">Online open records request</a></td><td class="muted">Requests after 3 p.m. count as received the next working day.</td></tr>
+      <tr><th>Aurora Public Library</th><td>City of Aurora, City Clerk</td>
+          <td><a href="https://www.auroragov.org/city_hall/public_records" target="_blank" rel="noopener">NextRequest online portal</a></td><td class="muted">Name the library in the request: the portal serves every city department.</td></tr>
+      <tr><th>Bemis Public Library</th><td>City of Littleton, City Clerk</td>
+          <td><a href="https://www.littletonco.gov/Government/City-Policies/Open-Records-Request" target="_blank" rel="noopener">Open records request</a></td><td class="muted">Littleton won&#39;t start a new request until earlier ones are paid for.</td></tr>
+      <tr><th>Boulder Public Library</th><td>Boulder Public Library District, Library Director</td>
+          <td><a href="https://boulderlibrary.org/" target="_blank" rel="noopener">The library&#39;s CORA request form, or by mail: 1001 Arapahoe Ave., Boulder, CO 80302</a></td><td class="muted">The library is its own district now: don&#39;t send it to the City of Boulder.</td></tr>
+      <tr><th>Denver Public Library</th><td>Denver Public Library</td>
+          <td><a href="https://www.denverlibrary.org/cora" target="_blank" rel="noopener">The library&#39;s CORA request form</a></td><td class="muted">Fees follow the City and County of Denver&#39;s CORA rules.</td></tr>
+      <tr><th>Douglas County Libraries</th><td>Douglas County Libraries</td>
+          <td><a href="https://dcl.org/board/cora-request" target="_blank" rel="noopener">The library&#39;s CORA request page</a></td><td class="muted">Separate from Douglas County government, which has its own process.</td></tr>
+      <tr><th>Englewood Public Library</th><td>City of Englewood, City Clerk</td>
+          <td><a href="https://englewoodco.gov/government/city-departments/city-clerk/records" target="_blank" rel="noopener">The city&#39;s online records portal</a></td><td class="muted">You&#39;ll get a cost estimate by email before records are released.</td></tr>
+      <tr><th>Jefferson County Public Library</th><td>Jefferson County Public Library</td>
+          <td><a href="https://jeffcolibrary.org/policies/open-records-request/" target="_blank" rel="noopener">The library&#39;s own records request form (not the county&#39;s portal)</a></td><td class="muted">Aims to answer within 3 working days; first 5 pages free, then 25¢ a page.</td></tr>
+      <tr><th>Longmont Public Library</th><td>City of Longmont, City Clerk</td>
+          <td><a href="https://longmontcolorado.gov/city-clerk/records-management-records-requests/open-records-request-form" target="_blank" rel="noopener">Online open records request form</a></td><td class="muted">If the clerk asks a question and you don&#39;t answer in 3 business days, the request is closed.</td></tr>
+      <tr><th>Louisville Public Library</th><td>City of Louisville, City Clerk</td>
+          <td><a href="https://www.louisvilleco.gov/departments/city-clerks-office/request-a-public-record/" target="_blank" rel="noopener">Public records request form</a></td><td class="muted">A deposit of half the estimate if the work will take over two hours.</td></tr>
+      <tr><th>Westminster Public Library</th><td>City of Westminster</td>
+          <td><a href="https://www.westminsterco.gov/565/Public-Records-Request" target="_blank" rel="noopener">Public Records Portal</a></td><td class="muted">May ask for a 50% deposit on large requests.</td></tr>
+      <tr><th>Pikes Peak Library District (Colorado Springs)</th><td>Pikes Peak Library District</td>
+          <td><a href="https://ppld.org/requests-records-policy-and-procedures-colorado-open-records-act" target="_blank" rel="noopener">The district&#39;s records request policy and procedure</a></td><td class="muted">Not in the sample letters yet: one of Colorado&#39;s largest library systems.</td></tr>
+    </tbody></table></div>
+</section>
+
+<section style="--accent: var(--violet)">
+  <h2><span class="dot"></span>Other states to look into</h2>
+  <p>Every state has a public records law. Forty-eight states and the District of Columbia also have laws that keep
+  library user records confidential, and the other two protect them through attorney general opinions, so ask for
+  redacted copies everywhere. Some library systems are run by private nonprofits that public records laws may not
+  cover; check who runs yours.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>State</th><th>Law</th><th>First answer due</th><th>Why look here</th></tr></thead>
+    <tbody>
+      <tr><th>New Mexico</th><td>Inspection of Public Records Act (IPRA)</td><td>15 days</td><td class="muted">Clovis-Carver Public Library shooting, 2017</td></tr>
+      <tr><th>California</th><td>California Public Records Act</td><td>10 days, plus up to 14 more</td><td class="muted">Sacramento (2018) and Chico (2026) attacks; many large systems</td></tr>
+      <tr><th>Indiana</th><td>Access to Public Records Act</td><td>24 hours in person; 7 days by email or mail</td><td class="muted">Seymour library shooting, 2025</td></tr>
+      <tr><th>Utah</th><td>Government Records Access and Management Act (GRAMA)</td><td>10 business days</td><td class="muted">Family History Library shooting, 1999</td></tr>
+      <tr><th>Florida</th><td>Public Records Act (Chapter 119)</td><td>No fixed number: a &#34;reasonable time&#34;</td><td class="muted">FSU library shooting, 2014; a strong open-records tradition</td></tr>
+      <tr><th>Texas</th><td>Public Information Act</td><td>&#34;Promptly&#34;; to withhold, the agency must ask the Attorney General within 10 business days</td><td class="muted">Several big-city library systems</td></tr>
+      <tr><th>Washington</th><td>Public Records Act</td><td>5 business days</td><td class="muted">Library user records are exempt (RCW 42.56.310): ask for redactions</td></tr>
+      <tr><th>Oregon</th><td>Public Records Law</td><td>5 business days to acknowledge</td><td class="muted">Large county library systems</td></tr>
+      <tr><th>Illinois</th><td>Freedom of Information Act</td><td>5 business days</td><td class="muted">Big-city and suburban library systems</td></tr>
+      <tr><th>Pennsylvania</th><td>Right-to-Know Law</td><td>5 business days</td><td class="muted">Many county library systems</td></tr>
+      <tr><th>New York</th><td>Freedom of Information Law (FOIL)</td><td>5 business days to acknowledge</td><td class="muted">Check who runs the library: some are private nonprofits</td></tr>
+      <tr><th>Arizona</th><td>Public Records Law</td><td>&#34;Promptly&#34;</td><td class="muted">Fast-growing metro library systems</td></tr>
+    </tbody></table></div>
+  <p class="muted small">Deadlines are for the agency's first response; many can be extended. Check the current law
+  before you send a request. Helpful guides:
+    <a href="https://www.rcfp.org/open-government-guide/" target="_blank" rel="noopener">Reporters Committee Open Government Guide</a> (every state's law, section by section),
+    <a href="https://www.muckrock.com/" target="_blank" rel="noopener">MuckRock</a> (files and tracks requests for you, and shows other people's),
+    <a href="https://www.ala.org/advocacy/privacy/statelaws" target="_blank" rel="noopener">ALA: state privacy laws for library records</a>,
+    <a href="https://ballotpedia.org/Request_response_times_by_state" target="_blank" rel="noopener">Ballotpedia: response times by state</a>.</p>
+</section>
+
+<section class="cta" style="--accent: var(--teal)">
+  <div><h2>Got letters back?</h2><p>Upload them to see the report. Their counts are added to the totals on Community
+  Findings, and you can share your results there so others can see what you found.</p></div>
+  <div class="row" style="margin: 0"><a class="button" href="index.html">Upload letters</a><a class="button secondary" href="findings.html">See Community Findings</a></div>
+</section>
+</main>
+<script>
+  // Fill the request letter in from the boxes above it
+  const LETTERS = {"colorado": "Subject: Colorado Open Records Act request: patron suspension letters\n\nDear Records Custodian,\n\nUnder the Colorado Open Records Act, C.R.S. 24-72-201 et seq., I request copies of the following public records held by [LIBRARY]:\n\nAll letters or notices issued to library patrons that suspended, banned, trespassed or otherwise excluded them from library property or services, dated [FROM] through [TO]. If the library keeps a log or spreadsheet of suspensions for that period, I request a copy of it as well.\n\nI understand that information identifying library users is confidential under C.R.S. 24-90-119. Rather than withholding these records, please redact patron names, addresses, card numbers, photos and other identifying details, and release the rest of each letter: the date, the branch, the description of the incident, the policy cited and the length of the suspension.\n\nPlease send the records electronically, as PDF files, to this email address. If the fees will be more than $[AMOUNT], please send me an estimate before you begin. If you deny any part of this request, please give me a written statement of the grounds for the denial, citing the law that applies, as provided in C.R.S. 24-72-204(4).\n\nThank you for your help.\n\n[YOUR NAME]\n[YOUR EMAIL OR PHONE]", "other": "Subject: Public records request: patron suspension letters\n\nDear Records Custodian,\n\nUnder [YOUR STATE\u0027S PUBLIC RECORDS LAW], I request copies of the following public records held by [LIBRARY]:\n\nAll letters or notices issued to library patrons that suspended, banned, trespassed or otherwise excluded them from library property or services, dated [FROM] through [TO]. If the library keeps a log or spreadsheet of suspensions for that period, I request a copy of it as well.\n\nI understand that state law may keep information identifying library users confidential. Rather than withholding these records, please redact patron names, addresses, card numbers, photos and other identifying details, and release the rest of each letter: the date, the branch, the description of the incident, the policy cited and the length of the suspension.\n\nPlease send the records electronically, as PDF files, to this email address. If the fees will be more than $[AMOUNT], please send me an estimate before you begin. If you deny any part of this request, please tell me in writing which exemption you are relying on.\n\nThank you for your help.\n\n[YOUR NAME]\n[YOUR EMAIL OR PHONE]"};
+  const box = id => document.getElementById(id);
+  const when = value => value ? new Date(value + "T00:00").toLocaleDateString("en-US", {month: "long", day: "numeric", year: "numeric"}) : "";
+  function fill() {
+    box("letter").value = LETTERS[box("law").value]
+      .replace("[LIBRARY]", box("lib").value.trim() || "[LIBRARY NAME]")
+      .replace("[FROM]", when(box("from").value) || "[START DATE]")
+      .replace("[TO]", when(box("to").value) || "[END DATE]")
+      .replace("[AMOUNT]", box("amount").value || "[AMOUNT]");
+  }
+  ["law", "lib", "from", "to", "amount"].forEach(id => box(id).addEventListener("input", fill));
+  box("copy").addEventListener("click", async () => {
+    box("letter").select();
+    try { await navigator.clipboard.writeText(box("letter").value); box("copied").textContent = "Copied."; }
+    catch (e) { document.execCommand("copy"); box("copied").textContent = "Copied."; }
+  });
+  fill();
+</script>
+
+<footer>Library Suspension Letter Analyzer &middot; Python, Flask, pandas &amp; Matplotlib &middot;
+  <a href="how.html">Read the code</a> &middot; <a href="https://github.com/nmerriot/Suspension_Letter_Analysis-">Admin</a></footer>
+
+<script>
+document.addEventListener("submit", function (event) {
+  event.preventDefault();
+  if (event.target.getAttribute("action") === "/sample") { location.href = "index.html#report"; return; }
+  alert("This is a read-only copy of the website, so it can't take uploads or save anything. "
+        + "The full app runs on your own computer: see START HERE.txt in the project.");
+});
+</script></body></html>
