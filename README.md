@@ -1,7 +1,7 @@
 # Library Suspension Letter Analyzer
 
 This Python tool reads public library suspension and ban letters (PDF or TXT) and counts
-the reasons patrons were suspended. It sorts each letter by keyword matching into 30 behavior
+the reasons patrons were suspended. It sorts each letter by keyword matching into 31 behavior
 groups based on the Arapahoe Library District Patron Code of Conduct, such as threats,
 weapons, theft, verbal abuse, intoxication and sleeping. Each letter is then counted once,
 under its most serious reason, using the policy's Severe, Serious and Minor tiers. The script
@@ -18,6 +18,8 @@ the text around them, so you can check the results by hand.
 - **Context rules:** Some matches are skipped based on nearby words. "Threatened to punch"
   counts as a threat, not violence. "Punched the monitor" counts as property damage, not
   assault.
+- **"Not" rule:** a keyword right after "not", "never", "didn't" and similar words
+  (`NEGATIONS` in `keywords.py`) is skipped, so "you did not threaten anyone" isn't a threat.
 - **Censored words:** Words written with asterisks (f***) are still caught.
 - **Set-asides:** Scanned or unreadable files, and letters that don't match the template,
   are marked for manual review instead of being silently skipped.
@@ -69,6 +71,14 @@ The site has five tabs:
   the title, when, how many letters and which libraries. The name is remembered for that
   person's next upload. Email addresses, phone numbers and links are taken out of names and
   titles. The letters themselves are never shown; they are deleted after the analysis.
+- **Compare libraries:** for each library with letters, its most common reason and the share
+  of its letters for Severe behavior.
+- **Request tracker** (Get the records tab): anyone can add "planning", "request sent" or
+  "letters received" for a library, so two people don't request the same letters. Requests in
+  progress also show on Community Findings.
+- **Spam limits:** each visitor can upload (or update the tracker) `UPLOADS_PER_HOUR` times an
+  hour (30). Names and titles with a word from `BLOCKED_WORDS` in `findings.py` are left blank,
+  and the administrator can remove board and tracker entries.
 - **Many users at once:** the database runs in SQLite's WAL mode, so visitors can read the
   totals while an upload is being saved. Uploads are added one at a time, so no letter is
   counted twice. The board lists the newest 100 uploads (`BOARD_SIZE` in `app.py`).
@@ -89,7 +99,9 @@ words. File names, letter text, flagged words and exact dates are left out, a sh
 needs at least 5 letters, and the title is cleaned of email addresses, phone numbers and links.
 
 The administrator's page, `/admin`, shows the totals, the Community Board and the shared
-findings. There, the administrator can remove an upload from the board (its letters stay in the
+findings, the request tracker, and how many letters came from a library the site doesn't
+recognize (add those libraries to `colorado_libraries.py`). There, the administrator can remove
+an upload from the board or a line from the tracker (its letters stay in the
 totals), take down a shared finding, or start the totals and the board over (after test uploads,
 for example). There are no letters to see or download, because none are kept. Set the password with
 the `ADMIN_PASSWORD` environment variable; without one, the admin page is off. `data/` is in
@@ -135,8 +147,8 @@ To try the admin page on your own computer:
 - `sample_results.csv`: the analysis of the sample letters, one row per letter
 
 ## Limitations
-Keyword matching can't understand meaning. "You did not threaten anyone" still counts as a
-threat. Spot-check a sample of letters in `results.csv` before reporting the numbers.
-Behaviors with no keyword group are missed: two sample letters about eating at the public
-computers matched nothing and are listed for review. A library without an entry in `TEMPLATES`
+Keyword matching can't understand meaning. A keyword right after "not", "never" and similar
+words is skipped ("you did not threaten anyone"), but other ways of saying something didn't
+happen can still be counted. Spot-check a sample of letters in `results.csv` before reporting
+the numbers. Behaviors with no keyword group are missed and listed for review. A library without an entry in `TEMPLATES`
 has its whole letter searched, so its standard wording can inflate its counts.

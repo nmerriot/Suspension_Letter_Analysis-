@@ -311,12 +311,12 @@ LAYOUT = """<!DOCTYPE html>
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; margin: 0; color: var(--text);
-         background: radial-gradient(1200px 600px at 80% -10%, #12382a 0%, var(--bg) 60%) fixed; line-height: 1.5; }
+         background: var(--bg); line-height: 1.5; }
   a { color: var(--green); }
-  code { background: #0a1a14; padding: 1px 5px; border-radius: 4px; color: var(--amber); }
+  code { background: #f0f0f3; padding: 1px 5px; border-radius: 4px; color: #a1306b; }
 
   /* tab bar */
-  .topbar { position: sticky; top: 0; z-index: 20; background: rgba(9, 19, 15, .86); backdrop-filter: blur(10px);
+  .topbar { position: sticky; top: 0; z-index: 20; background: rgba(255, 255, 255, .82); backdrop-filter: blur(10px);
             border-bottom: 1px solid var(--line); }
   .topin { max-width: 1140px; margin: 0 auto; padding: 10px 32px; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800;
@@ -325,8 +325,8 @@ LAYOUT = """<!DOCTYPE html>
   .tab { padding: 7px 13px; border-radius: 99px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600;
          border: 1px solid transparent; display: inline-flex; align-items: center; gap: 7px; }
   .tab i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .6; }
-  .tab:hover { color: var(--text); background: rgba(255,255,255,.04); }
-  .tab.on { color: var(--c); background: #0f2219; border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+  .tab:hover { color: var(--text); background: rgba(0,0,0,.04); }
+  .tab.on { color: var(--c); background: #ffffff; border-color: color-mix(in srgb, var(--c) 45%, transparent); }
   .tab.on i { opacity: 1; box-shadow: 0 0 10px var(--c); }
 
   /* page headers */
@@ -334,19 +334,19 @@ LAYOUT = """<!DOCTYPE html>
           grid-template-columns: 1.05fr 1fr; gap: 32px; align-items: center; }
   .pagehead { max-width: 1140px; margin: 0 auto; padding: 36px 32px 8px; }
   .eyebrow { display: inline-block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
-             color: var(--accent, var(--green)); border: 1px solid #1f5a42; background: #0f2a20; padding: 4px 10px; border-radius: 99px; }
+             color: var(--accent, var(--green)); border: 1px solid #bfe3cf; background: #e9f5ef; padding: 4px 10px; border-radius: 99px; }
   .hero h1, .pagehead h1 { font-size: 40px; line-height: 1.1; margin: 14px 0 12px; letter-spacing: -.02em; }
   .pagehead h1 { max-width: 860px; }
   h1 span.glow { background: linear-gradient(90deg, var(--accent, var(--green)), var(--teal)); -webkit-background-clip: text;
                  background-clip: text; color: transparent; }
   .hero p, .pagehead p.lead { color: var(--muted); font-size: 17px; margin: 0 0 18px; max-width: 760px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { font-size: 13px; padding: 5px 11px; border-radius: 99px; background: #0f2219; border: 1px solid var(--line); }
+  .chip { font-size: 13px; padding: 5px 11px; border-radius: 99px; background: #ffffff; border: 1px solid var(--line); }
   .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-  .hero svg { width: 100%; height: auto; filter: drop-shadow(0 18px 40px rgba(0,0,0,.45)); }
+  .hero svg { width: 100%; height: auto; filter: drop-shadow(0 18px 40px rgba(0,0,0,.12)); }
 
   main { max-width: 1140px; margin: 0 auto; padding: 16px 32px 60px; }
-  section { background: linear-gradient(180deg, #142620, var(--card)); border: 1px solid var(--line);
+  section { background: var(--card); border: 1px solid var(--line);
             border-radius: 16px; padding: 22px 26px; margin-bottom: 22px; position: relative; overflow: hidden; }
   section::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent, var(--green)); }
   h2 { margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
@@ -358,42 +358,43 @@ LAYOUT = """<!DOCTYPE html>
 
   /* forms and buttons */
   .upload { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; }
-  .drop { border: 2px dashed #2b5b47; border-radius: 12px; padding: 16px; background: #0e1d18; }
+  .drop { border: 2px dashed #d2d2d7; border-radius: 12px; padding: 16px; background: #fbfbfd; }
   input[type=file] { color: var(--muted); font-size: 14px; }
-  input[type=file]::file-selector-button { background: #1a3a2e; color: var(--text); border: 1px solid #2b5b47;
+  input[type=file]::file-selector-button { background: #f2f2f7; color: var(--text); border: 1px solid #d2d2d7;
        border-radius: 8px; padding: 8px 14px; margin-right: 12px; cursor: pointer; }
   input[type=text], input[type=password], input[type=date], input[type=number], select, textarea {
-       background: #0b1813; color: var(--text); border: 1px solid #2b5b47; border-radius: 9px; padding: 9px 11px;
+       background: #ffffff; color: var(--text); border: 1px solid #d2d2d7; border-radius: 9px; padding: 9px 11px;
        font: inherit; font-size: 14px; width: 100%; }
   textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  .button { display: inline-block; background: linear-gradient(135deg, var(--green), var(--deep)); color: #04130d; font-weight: 700;
+  .button { display: inline-block; background: linear-gradient(135deg, var(--green), var(--deep)); color: #ffffff; font-weight: 700;
             border: 0; border-radius: 10px; padding: 11px 18px; font-size: 15px; cursor: pointer; text-decoration: none;
-            box-shadow: 0 6px 18px rgba(52, 211, 153, .25); }
+            box-shadow: 0 6px 18px rgba(24, 121, 78, .18); }
   .button:hover { filter: brightness(1.08); }
   .button.secondary { background: transparent; color: var(--teal); border: 1px solid var(--teal); box-shadow: none; }
-  .button.amber { background: linear-gradient(135deg, var(--amber), #c98a1c); box-shadow: 0 6px 18px rgba(245, 185, 74, .22); }
+  .button.amber { background: linear-gradient(135deg, var(--amber), #8f4a05); box-shadow: 0 6px 18px rgba(178, 94, 9, .15); }
   .button.small { padding: 6px 11px; font-size: 13px; }
-  .button.danger { background: transparent; color: var(--coral); border: 1px solid #7a2e22; box-shadow: none; }
+  .button.danger { background: transparent; color: var(--coral); border: 1px solid #f3b6ae; box-shadow: none; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
-  .error { background: #3a1712; color: #ffb4a6; border: 1px solid #7a2e22; padding: 10px 14px; border-radius: 10px; }
-  .notice { background: #0d2a2c; color: #bdeff3; border: 1px solid #1d5c62; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
-  .good { background: #0f2a20; color: #b9f5da; border: 1px solid #1f5a42; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+  .error { background: #fdecea; color: #b3261e; border: 1px solid #f3b6ae; padding: 10px 14px; border-radius: 10px; }
+  .notice { background: #eaf3fd; color: #0b4f8a; border: 1px solid #b6d4f2; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+  .good { background: #e9f5ef; color: #0b5e3c; border: 1px solid #bfe3cf; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
 
   /* number cards: one accent color per card */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .card { background: #0e1d18; border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px;
+  .card { background: #fbfbfd; border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px;
           padding: 14px 16px; color: var(--muted); font-size: 14px; }
   .card b { display: block; font-size: 30px; color: var(--c); line-height: 1.1; margin-bottom: 4px; }
+  .card b.words { font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
   .card:nth-child(5n+1) { --c: var(--green); } .card:nth-child(5n+2) { --c: var(--teal); }
   .card:nth-child(5n+3) { --c: var(--amber); } .card:nth-child(5n+4) { --c: var(--violet); }
   .card:nth-child(5n+5) { --c: var(--coral); }
   .download { display: inline-block; margin-top: 14px; padding: 8px 14px; border-radius: 9px; text-decoration: none;
-              background: #0f2a20; border: 1px solid #1f5a42; color: var(--green); font-weight: 600; }
+              background: #e9f5ef; border: 1px solid #bfe3cf; color: var(--green); font-weight: 600; }
 
   /* tiles: text cards in a grid */
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-  .tile { background: #0e1d18; border: 1px solid var(--line); border-left: 3px solid var(--c, var(--green)); border-radius: 12px;
+  .tile { background: #fbfbfd; border: 1px solid var(--line); border-left: 3px solid var(--c, var(--green)); border-radius: 12px;
           padding: 14px 16px; font-size: 14px; color: var(--muted); }
   .tile b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
   .tile .big { display: block; font-size: 22px; font-weight: 800; color: var(--c, var(--green)); margin-bottom: 2px; }
@@ -402,7 +403,7 @@ LAYOUT = """<!DOCTYPE html>
   .tiles > :nth-child(5n+5) { --c: var(--violet); }
 
   /* call to action banner */
-  .cta { background: linear-gradient(120deg, #1d2a10, #0f2a20 55%, #0d2a2c); display: flex; gap: 20px; align-items: center;
+  .cta { background: linear-gradient(120deg, #fff8ec, #eef7f2 55%, #eaf3fd); display: flex; gap: 20px; align-items: center;
          justify-content: space-between; flex-wrap: wrap; }
   .cta p { margin: 4px 0 0; color: var(--muted); max-width: 640px; }
   .cta h2 { margin: 0; }
@@ -421,10 +422,10 @@ LAYOUT = """<!DOCTYPE html>
   /* tables */
   table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
   th, td { border: 0; border-bottom: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
-  thead th { background: #0f2a20; color: var(--green); font-weight: 600; position: sticky; top: 0; }
+  thead th { background: #e9f5ef; color: var(--green); font-weight: 600; position: sticky; top: 0; }
   tbody th { color: var(--text); font-weight: 600; }
-  tbody tr:nth-child(even) { background: rgba(255,255,255,.02); }
-  tbody tr:hover { background: rgba(52, 211, 153, .07); }
+  tbody tr:nth-child(even) { background: rgba(0,0,0,.018); }
+  tbody tr:hover { background: rgba(0, 113, 227, .05); }
   table.dataframe { border: 0; }
   .scroll { overflow-x: auto; border-radius: 10px; }
   .tall { max-height: 640px; overflow: auto; }
@@ -435,10 +436,10 @@ LAYOUT = """<!DOCTYPE html>
 
   /* shared findings */
   /* progress toward every Colorado library */
-  .progress { background: #0e1d18; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
-  .progress .track { height: 16px; border-radius: 99px; background: #08130f; border: 1px solid var(--line); overflow: hidden; margin: 10px 0 6px; }
+  .progress { background: #fbfbfd; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .progress .track { height: 16px; border-radius: 99px; background: #e8e8ed; border: 1px solid var(--line); overflow: hidden; margin: 10px 0 6px; }
   .progress .fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--green), var(--teal));
-                    box-shadow: 0 0 14px rgba(61, 220, 151, .45); min-width: 6px; }
+                    box-shadow: 0 0 14px rgba(24, 121, 78, .18); min-width: 6px; }
   .progress .big { font-size: 26px; font-weight: 800; color: var(--green); }
   /* the Community Board */
   .board { list-style: none; padding: 0; margin: 0; }
@@ -447,9 +448,12 @@ LAYOUT = """<!DOCTYPE html>
   .board .what { color: var(--text); }
   .board .when { color: var(--muted); font-size: 13px; text-align: right; }
   .board .libs { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  .meter { display: inline-block; width: 70px; height: 8px; border-radius: 99px; background: #e8e8ed;
+           border: 1px solid var(--line); vertical-align: middle; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--coral); }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; grid-column: 1 / -1; }
   .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
-  .post { background: #0e1d18; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .post { background: #fbfbfd; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
   .post.example { border-style: dashed; }
   .post header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
   .post h3 { color: var(--text); font-size: 17px; margin: 0; }
@@ -462,24 +466,24 @@ LAYOUT = """<!DOCTYPE html>
   .bars { list-style: none; padding: 0; margin: 0; font-size: 13px; }
   .bars li { display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr 32px; gap: 8px; align-items: center; padding: 3px 0; }
   .bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bars .bar { height: 8px; background: #08130f; border-radius: 4px; overflow: hidden; }
+  .bars .bar { height: 8px; background: #e8e8ed; border-radius: 4px; overflow: hidden; }
   .bars .bar i { display: block; height: 100%; border-radius: 4px; }
   .bars .n { text-align: right; color: var(--muted); }
   .bars .more { display: block; color: var(--muted); font-size: 12px; }
 
   /* How it works */
   .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 6px 0 18px; }
-  .step { background: #0e1d18; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 14px; color: var(--muted); }
+  .step { background: #fbfbfd; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 14px; color: var(--muted); }
   .step b { display: block; color: var(--text); margin: 6px 0 4px; font-size: 15px; }
   .step .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-               background: var(--c); color: #04130d; font-weight: 800; font-size: 13px; }
+               background: var(--c); color: #ffffff; font-weight: 800; font-size: 13px; }
   .step code { font-size: 12px; }
   .step:nth-child(5n+1) { --c: var(--green); } .step:nth-child(5n+2) { --c: var(--teal); }
   .step:nth-child(5n+3) { --c: var(--amber); } .step:nth-child(5n+4) { --c: var(--coral); }
   .step:nth-child(5n+5) { --c: var(--violet); }
-  details.file { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #0e1d18; overflow: hidden; }
+  details.file { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #fbfbfd; overflow: hidden; }
   details.file summary { cursor: pointer; padding: 12px 16px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-  details.file summary:hover { background: rgba(52, 211, 153, .06); }
+  details.file summary:hover { background: rgba(0, 113, 227, .05); }
   details.file summary .fname { font-family: ui-monospace, Menlo, monospace; color: var(--green); font-weight: 700; }
   details.file summary .lines { font-size: 12px; color: var(--amber); }
   details.file summary .desc { color: var(--muted); font-size: 14px; flex-basis: 100%; }
@@ -564,7 +568,7 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card, 
        <a href="/findings">Community Findings</a>, which shows what everyone has found.</p>
     <div class="chips">
       <span class="chip"><i style="background: var(--green)"></i>Reads PDF &amp; TXT letters</span>
-      <span class="chip"><i style="background: var(--teal)"></i>30 behavior groups</span>
+      <span class="chip"><i style="background: var(--teal)"></i>31 behavior groups</span>
       <span class="chip"><i style="background: var(--amber)"></i>Severity tiers</span>
       <span class="chip"><i style="background: var(--violet)"></i>Word frequency</span>
       <span class="chip"><i style="background: var(--coral)"></i>Counts kept, letters deleted</span>
@@ -607,7 +611,7 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card, 
 {% if stats %}
 <section style="--accent: var(--teal)" id="report">
   <h2><span class="dot"></span>Overview</h2>
-  <div class="cards">{% for label, value in stats.overview.items() %}<div class="card"><b>{{ value }}</b>{{ label }}</div>{% endfor %}</div>
+  <div class="cards">{% for label, value in stats.overview.items() %}<div class="card"><b{% if value is string %} class="words"{% endif %}>{{ value }}</b>{{ label }}</div>{% endfor %}</div>
   <p class="muted">Each letter is counted once, under its most serious reason, using the Severe / Serious / Minor
   tiers in keywords.py. Only the incident description is searched for libraries with a known letter layout.</p>
   {% if counted %}{% set old = counted.letters - counted.new %}<p class="good">{% if counted.new %}{{ counted.new }}
@@ -617,7 +621,7 @@ ANALYZE = """{% extends "layout.html" %}{% from "macros.html" import post_card, 
   The uploaded files have been deleted.</p>{% endif %}
   {% if skipped %}<p class="notice">{{ skipped }}</p>{% endif %}
   <a class="download" href="/download/{{ run_id }}.csv">&#8595; Download the full results (CSV, one row per letter)</a>
-  <a class="download" href="#share" style="color: var(--teal); border-color: #1d5c62">&#9733; Share these results on Community Findings</a>
+  <a class="download" href="#share" style="color: var(--teal); border-color: #b6d4f2">&#9733; Share these results on Community Findings</a>
 </section>
 
 <section style="--accent: var(--green)">
@@ -912,6 +916,30 @@ RECORDS = """{% extends "layout.html" %}
   </div>
 </section>
 
+<section style="--accent: var(--violet)" id="tracker">
+  <h2><span class="dot"></span>Who is requesting what</h2>
+  <p class="muted">Planning a records request, or already sent one? Add it here so others can choose a different
+  library, and update it when the letters arrive. No account needed.</p>
+  {% if message %}<p class="error">{{ message }}</p>{% endif %}
+  <form method="post" action="/records/track" class="fields" style="align-items: end">
+    <div><label for="t-name">Your name or nickname (optional)</label>
+      <input type="text" id="t-name" name="name" maxlength="40" value="{{ contributor }}" placeholder="Anonymous"></div>
+    <div><label for="t-library">Library</label>
+      <select id="t-library" name="library" required><option value="">Choose a library</option>
+        {% for lib in all_libraries %}<option>{{ lib }}</option>{% endfor %}</select></div>
+    <div><label for="t-status">Status</label>
+      <select id="t-status" name="status">{% for st in statuses %}<option value="{{ st }}">{{ {"planning": "Planning to request", "requested": "Request sent", "received": "Letters received"}[st] }}</option>{% endfor %}</select></div>
+    <div><button class="button" type="submit" style="margin-top: 10px">Save</button></div>
+  </form>
+  {% if requests %}<div class="scroll" style="margin-top: 14px"><table>
+    <thead><tr><th>Who</th><th>Library</th><th>Status</th><th>Updated</th></tr></thead>
+    <tbody>{% for r in requests %}<tr><td>{{ r.name }}</td><td>{{ r.library }}</td>
+      <td>{{ {"planning": "Planning", "requested": "Request sent", "received": "Letters received"}[r.status] }}</td>
+      <td>{{ r.updated_at[:10] }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">Nobody has added a request yet.</p>{% endif %}
+  <p class="muted small">Libraries not in the list can't be recognized in letters yet, so they aren't listed.</p>
+</section>
+
 <section style="--accent: var(--green)" id="contacts">
   <h2><span class="dot"></span>Where to send it: Colorado libraries</h2>
   <p class="muted">Library districts answer requests themselves; city libraries usually go through the city clerk.
@@ -1002,6 +1030,32 @@ FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card,
   </ul>{% else %}<p class="muted">Nobody has uploaded letters yet. <a href="/">Be the first</a>.</p>{% endif %}
 </section>
 
+{% if comparison %}
+<section style="--accent: var(--coral)" id="compare">
+  <h2><span class="dot"></span>Compare libraries</h2>
+  <p class="muted">For each library with letters: its most common reason, and how many of its letters were for Severe
+  behavior (weapons, physical abuse, sexual misconduct, threats, property damage). Libraries with only a few letters
+  can look very different from each other just by chance.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Library</th><th>Letters</th><th>Most common reason</th><th>Severe</th></tr></thead>
+    <tbody>{% for r in comparison %}
+      <tr><td>{{ r.library }}</td><td>{{ r.letters }}</td><td>{{ r.top_reason }} ({{ r.top_count }})</td>
+          <td><span class="meter"><i style="width: {{ r.severe_share }}%"></i></span> {{ r.severe_share }}%</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endif %}
+
+<section style="--accent: var(--amber)">
+  <h2><span class="dot"></span>Records requests in progress</h2>
+  {% set waiting = requests|rejectattr("status", "equalto", "received")|list %}
+  {% if waiting %}<p class="muted">Letters people have asked for and are waiting on, so others can pick a different library.</p>
+  <ul class="board">{% for r in waiting[:15] %}
+    <li><span><span class="who">{{ r.name }}</span><span class="what"> {{ "is planning a request to" if r.status == "planning" else "requested letters from" }} {{ r.library }}</span></span>
+      <span class="when">{{ r.updated_at[:10] }}</span></li>{% endfor %}
+  </ul>{% else %}<p class="muted">No requests are being tracked yet.</p>{% endif %}
+  <p><a href="/records#tracker">Add yours on the Get the records tab &rarr;</a></p>
+</section>
+
 <section class="cta" style="--accent: var(--amber)">
   <div><h2>Help build the picture</h2>
   <p>Every collection of letters makes these numbers more complete. Don't have letters yet? Public records laws let
@@ -1019,7 +1073,7 @@ FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card,
     <div class="card"><b>{{ s.letters }}</b>letters</div>
     <div class="card"><b>{{ s.libraries|length }}</b>{{ "library" if s.libraries|length == 1 else "libraries" }}</div>
     <div class="card"><b>{{ combined.uploads }}</b>{{ "upload" if combined.uploads == 1 else "uploads" }}</div>
-    <div class="card"><b>{{ (s.reasons|list|first) or "-" }}</b>most common reason</div>
+    <div class="card"><b class="words">{{ (s.reasons|list|first) or "-" }}</b>most common reason</div>
     <div class="card"><b>{{ s.tiers.get("Severe", 0) }}</b>letters for Severe behavior</div>
   </div>
   {% if combined.images.library %}
@@ -1050,11 +1104,11 @@ FINDINGS = """{% extends "layout.html" %}{% from "macros.html" import post_card,
 HOW = """{% extends "layout.html" %}
 {% block title %}How it works{% endblock %}
 {% block css %}{{ code_css }}
-  .code, .code pre, .codetable { background: #0a1611 !important; margin: 0; }
+  .code, .code pre, .codetable { background: #f7f7f9 !important; margin: 0; }
   .codetable { width: auto; border-collapse: collapse; }
   .codetable td { border: 0; padding: 0 12px; }
   .code pre { font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.5; }
-  .linenos pre, .linenos { color: #4e6a5d !important; background: #0a1611 !important; user-select: none; }
+  .linenos pre, .linenos { color: #a1a1a6 !important; background: #f7f7f9 !important; user-select: none; }
 {% endblock %}
 {% block body %}
 <header class="pagehead" style="--accent: var(--violet)">
@@ -1070,7 +1124,7 @@ HOW = """{% extends "layout.html" %}
     <div class="step"><span class="num">1</span><b>Read the letter</b>Text is pulled out of each PDF or TXT file. <code>get_text()</code></div>
     <div class="step"><span class="num">2</span><b>Find the library</b>The first library name in the letter, usually the letterhead. <code>find_library()</code></div>
     <div class="step"><span class="num">3</span><b>Cut to the incident</b>Only the incident description is kept, so standard wording isn't counted. <code>what_happened()</code></div>
-    <div class="step"><span class="num">4</span><b>Match keywords</b>Regular expressions find the 30 behavior groups, with context rules. <code>reasons_in()</code></div>
+    <div class="step"><span class="num">4</span><b>Match keywords</b>Regular expressions find the 31 behavior groups, with context rules. <code>reasons_in()</code></div>
     <div class="step"><span class="num">5</span><b>Rank severity</b>Each letter counts once, under its most serious reason. <code>most_serious()</code></div>
     <div class="step"><span class="num">6</span><b>Analyze &amp; chart</b>pandas builds the statistics; Matplotlib draws the charts. <code>statistics()</code>, <code>charts()</code></div>
     <div class="step"><span class="num">7</span><b>Count, then delete</b>Each new letter's counts join the Community Findings totals; the files are deleted. <code>findings.add()</code></div>
@@ -1140,6 +1194,10 @@ persistent disk (see README.md).</p>{% endif %}
     <div class="card"><b>{{ totals.libraries|length }}</b>{{ "library" if totals.libraries|length == 1 else "libraries" }}</div>
     <div class="card"><b>{{ posts|length }}</b>{{ "shared finding" if posts|length == 1 else "shared findings" }}</div>
   </div>
+  {% if unknown %}<p class="notice">{{ unknown }} {{ "letter" if unknown == 1 else "letters" }} came from a library the
+  site doesn't recognize, so {{ "it doesn't" if unknown == 1 else "they don't" }} count toward the progress bar. To fix
+  that, add the library's name to <code>colorado_libraries.py</code>. (The letters themselves aren't kept, so the site
+  can't show which library they were from.)</p>{% endif %}
   <p class="muted">{% if totals.updated %}Last updated {{ totals.updated[:16]|replace("T", " ") }}.{% else %}Nothing has been uploaded yet.{% endif %}</p>
   <form method="post" action="/admin/start-over"
         onsubmit="return confirm('Set every total back to zero? Shared findings stay. This cannot be undone.')">
@@ -1157,6 +1215,17 @@ persistent disk (see README.md).</p>{% endif %}
           <td><form method="post" action="/admin/board/{{ b.id }}/delete" onsubmit="return confirm('Take this upload off the Community Board? Its letters stay in the totals.')">
               <button class="button danger small" type="submit">Remove</button></form></td></tr>{% endfor %}
     </tbody></table></div>{% else %}<p class="muted">Nobody has uploaded letters yet.</p>{% endif %}
+</section>
+
+<section style="--accent: var(--amber)">
+  <h2><span class="dot"></span>Request tracker</h2>
+  {% if requests %}<div class="scroll"><table>
+    <thead><tr><th>Updated</th><th>Who</th><th>Library</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for r in requests %}
+      <tr><td>{{ r.updated_at[:16]|replace("T", " ") }}</td><td>{{ r.name }}</td><td>{{ r.library }}</td><td>{{ r.status }}</td>
+          <td><form method="post" action="/admin/request/{{ r.id }}/delete" onsubmit="return confirm('Take this line off the request tracker?')">
+              <button class="button danger small" type="submit">Remove</button></form></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted">Nobody has added a request yet.</p>{% endif %}
 </section>
 
 <section style="--accent: var(--teal)">

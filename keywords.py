@@ -655,6 +655,13 @@ KEYWORDS = {
         "camp stove*", "cooking on", "burn mark*", "scorch*", "road flare*", "smoldering",
         "embers", "set * ablaze",
     ],
+    # ---- Eating or drinking where it isn't allowed (added Dec 12: two sample letters
+    # about eating at the public computers matched nothing before)
+    "food/drink": [
+        "eating", "ate", "food", "pizza", "soup", "snack*", "meal", "meals", "lunch",
+        "sandwich*", "chips", "soda", "open drink*", "spilled * drink",
+        "spilled soda", "spilled coffee", "spilling broth", "spilled broth", "crumbs",
+    ],
 }
 
 
@@ -673,6 +680,11 @@ NOT_IF_BEFORE = {
     "weapons": ["retrieve", "go get", "get a", "bring a", "come back with",
                 "coming back with", "be back with"],
 }
+# A keyword is also ignored, for every group, when one of these words is among the
+# 3 words just before it in the same clause: "you did not [threaten] anyone" or
+# "staff never saw you [smoking]" don't count. (Added Dec 12.)
+NEGATIONS = ["not", "never", "didn't", "did not", "wasn't", "weren't", "no evidence of", "nor"]
+
 NOT_IF_AFTER = {
     "violence/touching": ["computer*", "monitor*", "laptop*", "keyboard*", "screen*", "tv",
                           "desk*", "wall", "walls", "door", "doors", "window*", "glass",
@@ -705,7 +717,7 @@ SEVERITY = [
                                                "soliciting/panhandling"]),
     ("Inappropriate Activities",   "Minor",   ["bathing/grooming", "sleeping", "attire/exposure",
                                                "hygiene/odor", "bodily waste",
-                                               "loitering/belongings"]),
+                                               "loitering/belongings", "food/drink"]),
     # Not in the policy's tiers, so these only count when nothing above matched
     ("Failure to Comply",          "Below Minor", ["refusing directions"]),
     ("Trespassing While Banned",   "Below Minor", ["returning while suspended"]),

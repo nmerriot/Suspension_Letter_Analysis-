@@ -25,7 +25,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from keywords import KEYWORDS, SEVERITY, NOT_IF_BEFORE, NOT_IF_AFTER  # see keywords.py
+from keywords import KEYWORDS, SEVERITY, NOT_IF_BEFORE, NOT_IF_AFTER, NEGATIONS  # see keywords.py
 import colorado_libraries  # more Colorado library systems, and the site's goal
 
 # Stop early if a keyword group is missing from SEVERITY, or listed twice
@@ -183,6 +183,7 @@ def in_context(description, start, end):
 
 BLOCK_BEFORE = {group: [re.compile(pattern(w)) for w in words] for group, words in NOT_IF_BEFORE.items()}
 BLOCK_AFTER = {group: [re.compile(pattern(w)) for w in words] for group, words in NOT_IF_AFTER.items()}
+NEGATED = [re.compile(pattern(w)) for w in NEGATIONS]
 
 
 def ignored(description, group, start, end):
@@ -192,7 +193,9 @@ def ignored(description, group, start, end):
     before = re.split(r"[.,;:!?]", description[:start])[-1]
     after = re.split(r"[.,;:!?]", description[end:])[0]
     after = " ".join(after.split()[:3])     # up to 3 words after it
-    return (any(p.search(before) for p in BLOCK_BEFORE.get(group, []))
+    just_before = " ".join(before.split()[-3:])  # the 3 words right before it, for NEGATIONS
+    return (any(p.search(just_before) for p in NEGATED)
+            or any(p.search(before) for p in BLOCK_BEFORE.get(group, []))
             or any(p.search(after) for p in BLOCK_AFTER.get(group, [])))
 
 

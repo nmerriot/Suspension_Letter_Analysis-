@@ -76,6 +76,7 @@ MAX_UPLOAD_MB = 200                   # biggest upload accepted, all files toget
 TOP_WORDS = 25                        # how many frequent words to show
 TOP_PHRASES = 15                      # how many frequent two-word phrases to show
 KEEP_RUNS = 20                        # how many past reports stay available to download
+UPLOADS_PER_HOUR = 30                 # uploads (and request updates) allowed per visitor per hour
 BOARD_SIZE = 100                      # how many of the newest uploads the Community Board lists
 MIN_POST_LETTERS = 5                  # fewest letters (with a reason found) that can be shared as a finding
 LOGIN_TRIES = 5                       # wrong admin passwords allowed per visitor...
@@ -356,6 +357,11 @@ def public_summary(df):
         "tiers": {tier: int(n) for tier, n in counted["tier"].value_counts().reindex(TIERS, fill_value=0).items()},
         "mentioned": {reason: int(n) for reason, n in mentioned.items()},
         "months": {str(month): int(n) for month, n in months.value_counts().sort_index().items()},
+        # Per library: letters for each reason and each tier, as "Library|Reason": n
+        "library_reasons": {f"{lib}|{reason}": int(n)
+                            for (lib, reason), n in counted.groupby(["library", "category"]).size().items()},
+        "library_tiers": {f"{lib}|{tier}": int(n)
+                          for (lib, tier), n in counted.groupby(["library", "tier"]).size().items()},
         "first_month": months.min().strftime("%b %Y") if len(months) else None,
         "last_month": months.max().strftime("%b %Y") if len(months) else None,
     }
@@ -363,24 +369,24 @@ def public_summary(df):
 
 # ---------------------------------------------------------------- charts with Matplotlib
 
-# The report's color palette (dark mode, mostly green). Charts and page share it.
+# The report's color palette (light, Apple-like: white cards, one green and one blue accent). Charts and page share it.
 COLORS = {
-    "background": "#0b1512",   # page background: near-black green
-    "card": "#12211c",         # card and chart background
-    "line": "#23392f",         # borders and grid lines
-    "text": "#e3efe8",         # main text
-    "muted": "#93ab9f",        # secondary text
-    "green": "#34d399",        # main accent
-    "deep_green": "#0f8a5f",   # darker green for gradients
-    "teal": "#22b8c4",
-    "amber": "#f5b94a",
-    "coral": "#f07560",
-    "violet": "#a78bfa",
+    "background": "#f5f5f7",   # page background: Apple-style light gray
+    "card": "#ffffff",         # card and chart background
+    "line": "#e3e3e8",         # borders and grid lines
+    "text": "#1d1d1f",         # main text: near-black
+    "muted": "#6e6e73",        # secondary text
+    "green": "#18794e",        # main accent: a deep, professional green
+    "deep_green": "#0f5c3a",   # darker green for gradients
+    "teal": "#0071e3",         # second accent: Apple's system blue
+    "amber": "#b25e09",
+    "coral": "#d70015",
+    "violet": "#6e44c9",
 }
 # One color per severity tier, most serious first: Severe, Serious, Minor, Below Minor
 TIER_COLORS = dict(zip(TIERS, [COLORS["coral"], COLORS["amber"], COLORS["teal"], COLORS["violet"]]))
 
-# Make every Matplotlib chart match the dark page
+# Make every Matplotlib chart match the light page
 plt.rcParams.update({
     "figure.facecolor": COLORS["card"], "axes.facecolor": COLORS["card"],
     "axes.edgecolor": COLORS["line"], "axes.labelcolor": COLORS["muted"],
@@ -505,7 +511,7 @@ def summary_charts(summary):
 SOURCE_FILES = [
     ("count_reasons.py", "Reads each letter, finds the incident description, matches keywords "
                          "and picks the most serious reason."),
-    ("keywords.py", "The 30 behavior groups, their keywords, the context rules, and the severity tiers."),
+    ("keywords.py", "The 31 behavior groups, their keywords, the context rules, and the severity tiers."),
     ("app.py", "The web site: uploads, the pandas statistics, the Matplotlib charts, Community Findings "
                "and the admin page."),
     ("findings.py", "The running totals, the Community Board and shared findings: counts only, "
@@ -515,7 +521,7 @@ SOURCE_FILES = [
                               "recognizes."),
     ("test_app.py", "Automated tests run on the 62 sample letters."),
 ]
-CODE_FORMATTER = HtmlFormatter(style="github-dark", linenos="table", cssclass="code")
+CODE_FORMATTER = HtmlFormatter(style="xcode", linenos="table", cssclass="code")
 
 
 def code_listings():
@@ -574,6 +580,45 @@ def ensure_example():
 
 
 # ---------------------------------------------------------------- pages
+
+def library_comparison(totals):
+    """One row per library in the running totals: its letters, its most common reason,
+    and the share of its letters for Severe behavior. Biggest libraries first."""
+    rows = {}
+    for pair, n in totals.get("library_reasons", {}).items():
+        library, reason = pair.split("|", 1)
+        row = rows.setdefault(library, {"library": library, "letters": totals["libraries"].get(library, 0),
+                                        "reasons": {}, "severe": 0, "counted": 0})
+        row["reasons"][reason] = n
+    for pair, n in totals.get("library_tiers", {}).items():
+        library, tier = pair.split("|", 1)
+        if library in rows:
+            rows[library]["counted"] += n
+            rows[library]["severe"] += n if tier == "Severe" else 0
+    for row in rows.values():
+        row["top_reason"], row["top_count"] = max(row["reasons"].items(), key=lambda item: (item[1], item[0]))
+        row["severe_share"] = round(100 * row["severe"] / row["counted"]) if row["counted"] else 0
+    return sorted(rows.values(), key=lambda row: (-row["letters"], row["library"]))
+
+
+# Every library the analysis can recognize, by its shown name, for the request tracker's list
+ALL_LIBRARIES = sorted(library_label(library) for library in cr.LIBRARY_NAMES
+                       if library not in cr.EXCLUDED_LIBRARIES)
+
+RECENT_ACTIONS = {}  # {visitor's address: times of recent uploads and request updates}
+
+
+def too_many_actions():
+    """True if this visitor has done more than UPLOADS_PER_HOUR uploads or request
+    updates in the last hour (so one person can't flood the board). Otherwise counts this one."""
+    visitor = request.remote_addr or "unknown"
+    recent = [t for t in RECENT_ACTIONS.get(visitor, []) if time.time() - t < 3600]
+    if len(recent) >= UPLOADS_PER_HOUR:
+        RECENT_ACTIONS[visitor] = recent
+        return True
+    RECENT_ACTIONS[visitor] = recent + [time.time()]
+    return False
+
 
 def progress():
     """Progress toward the goal of letters from every Colorado public library system:
@@ -648,9 +693,12 @@ def analyze():
     files = [f for f in request.files.getlist("letters") if f.filename]
     if not files:
         return analyze_page(error="Choose one or more PDF, TXT or ZIP files first.")
-    # The uploader's name and title for the Community Board, cleaned of emails, phone numbers and links
-    name = findings.clean_text(request.form.get("name"), 40)
-    title = findings.clean_text(request.form.get("title"), 90)
+    if too_many_actions():
+        return analyze_page(error=f"That's more than {UPLOADS_PER_HOUR} uploads in an hour. Please try again later."), 429
+    # The uploader's name and title for the Community Board, cleaned of emails, phone
+    # numbers, links and blocked words
+    name = findings.clean_name(request.form.get("name"), 40)
+    title = findings.clean_name(request.form.get("title"), 90)
     session["contributor"] = name  # remembered, so the name is filled in next time
     try:
         rows, prints, added, skipped = analyze_uploads(files, name, title)
@@ -685,8 +733,30 @@ def why():
 @app.route("/records")
 def records():
     """The Get the records tab: public records laws, a request template, and who to send it to."""
+    return records_page()
+
+
+def records_page(message=None, status=200):
+    """The Get the records tab, with the request tracker and an optional message."""
     return render_template("records.html", active="records", contacts=pages.COLORADO_CONTACTS,
-                           states=pages.STATES, letters=pages.REQUEST_LETTERS)
+                           states=pages.STATES, letters=pages.REQUEST_LETTERS, message=message,
+                           requests=findings.requests(), all_libraries=ALL_LIBRARIES,
+                           statuses=findings.STATUSES, contributor=session.get("contributor", "")), status
+
+
+@app.route("/records/track", methods=["POST"])
+def track_request():
+    """Add or update a line on the request tracker: who is requesting which library's letters."""
+    library = request.form.get("library", "")
+    status = request.form.get("status", "")
+    if library not in ALL_LIBRARIES or status not in findings.STATUSES:
+        return records_page("Choose a library from the list and a status.", status=400)
+    if too_many_actions():
+        return records_page(f"That's more than {UPLOADS_PER_HOUR} updates in an hour. Please try again later.", status=429)
+    name = findings.clean_name(request.form.get("name"), 40)
+    session["contributor"] = name
+    findings.set_request(name, library, status)
+    return redirect("/records#tracker", code=303)
 
 
 # ---------------------------------------------------------------- Community Findings
@@ -724,7 +794,9 @@ def findings_page(message=None, status=200):
     return render_template("findings.html", active="findings", posts=findings.posts(),
                            combined=combined_view(), message=message, progress=progress(),
                            board=findings.contributions(BOARD_SIZE),
-                           contributors=findings.contributor_count()), status
+                           contributors=findings.contributor_count(),
+                           comparison=library_comparison(findings.totals()),
+                           requests=findings.requests()), status
 
 
 @app.route("/findings")
@@ -820,8 +892,10 @@ def admin():
     """The administrator's page: the totals, and shared findings to take down (or the login form)."""
     if not is_admin():
         return render_template("admin_login.html", active=None, enabled=bool(ADMIN_PASSWORD), error=None)
-    return render_template("admin.html", active=None, totals=findings.totals(), posts=findings.posts(),
-                           board=findings.contributions(BOARD_SIZE),
+    totals = findings.totals()
+    return render_template("admin.html", active=None, totals=totals, posts=findings.posts(),
+                           board=findings.contributions(BOARD_SIZE), requests=findings.requests(),
+                           unknown=totals["libraries"].get("Unknown", 0),
                            temporary=ON_RENDER and not os.environ.get("DATA_DIR"))
 
 
@@ -863,6 +937,14 @@ def admin_delete_post(number):
 def admin_delete_contribution(number):
     """Take an upload off the Community Board (its letters stay in the totals)."""
     findings.delete_contribution(number)
+    return redirect("/admin", code=303)
+
+
+@app.route("/admin/request/<int:number>/delete", methods=["POST"])
+@admin_only
+def admin_delete_request(number):
+    """Take a line off the request tracker."""
+    findings.delete_request(number)
     return redirect("/admin", code=303)
 
 

@@ -54,6 +54,14 @@ CREATE TABLE IF NOT EXISTS contributions (
     letters    INTEGER NOT NULL,     -- how many new letters it added to the totals
     libraries  TEXT NOT NULL         -- JSON: {library: letters} for this upload
 );
+CREATE TABLE IF NOT EXISTS requests (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    updated_at TEXT NOT NULL,
+    name       TEXT NOT NULL,        -- who is requesting, or "Anonymous"
+    library    TEXT NOT NULL,        -- which library's letters they asked for
+    status     TEXT NOT NULL,        -- planning, requested or received
+    UNIQUE (name, library)           -- one line per person and library; updates replace it
+);
 CREATE TABLE IF NOT EXISTS posts (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at  TEXT NOT NULL,
@@ -67,7 +75,8 @@ CREATE TABLE IF NOT EXISTS posts (
 """
 
 # The measures in the totals that are lists of names with counts
-NAMED_MEASURES = ("libraries", "reasons", "tiers", "mentioned", "months")
+NAMED_MEASURES = ("libraries", "reasons", "tiers", "mentioned", "months",
+                  "library_reasons", "library_tiers")  # the last two are "Library|Reason" pairs
 
 
 def setup(folder):
@@ -133,12 +142,12 @@ def add(prints, summary, name="", title=""):
     with database() as db:
         db.executemany("INSERT OR IGNORE INTO counted_files VALUES (?)", [(p,) for p in prints])
         rows = [("letters", "", summary["letters"]), ("counted", "", summary["counted"])]
-        rows += [(measure, name, n) for measure in NAMED_MEASURES for name, n in summary[measure].items() if n]
+        rows += [(measure, name, n) for measure in NAMED_MEASURES for name, n in summary.get(measure, {}).items() if n]
         db.executemany("INSERT INTO totals VALUES (?, ?, ?) "
                        "ON CONFLICT (measure, name) DO UPDATE SET count = count + excluded.count", rows)
         db.execute("INSERT INTO uploads (added_at, letters) VALUES (?, ?)", (now(), summary["letters"]))
         db.execute("INSERT INTO contributions (created_at, name, title, letters, libraries) VALUES (?, ?, ?, ?, ?)",
-                   (now(), clean_text(name, 40) or "Anonymous", clean_text(title, 90),
+                   (now(), clean_name(name, 40) or "Anonymous", clean_name(title, 90),
                     summary["letters"], json.dumps(summary["libraries"])))
 
 
@@ -191,7 +200,7 @@ def delete_contribution(number):
         db.execute("DELETE FROM contributions WHERE id = ?", (number,))
 
 
-# ---------------------------------------------------------------- shared findings (posts)
+# ---------------------------------------------------------------- cleaning what visitors type
 
 EMAIL = re.compile(r"\S+@\S+")
 LINK = re.compile(r"(https?://|www\.)\S*", re.I)
@@ -208,6 +217,49 @@ def clean_text(text, limit):
     return " ".join(text.split())[:limit].strip()
 
 
+BLOCKED_WORDS = {  # names and titles with these words are left blank (shown as Anonymous)
+    "fuck", "fucking", "shit", "bitch", "cunt", "asshole", "dick", "cock", "pussy", "whore",
+    "slut", "bastard", "nazi", "porn", "viagra", "casino", "crypto", "bitcoin",
+}
+
+
+def clean_name(text, limit):
+    """clean_text(), and blank if it contains a word from BLOCKED_WORDS (spam or abuse)."""
+    text = clean_text(text, limit)
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    return "" if words & BLOCKED_WORDS else text
+
+
+# ---------------------------------------------------------------- records requests
+
+STATUSES = ("planning", "requested", "received")
+
+
+def set_request(name, library, status):
+    """Record that `name` is planning, has sent, or has received a records request to
+    `library`. One line per person and library: a newer status replaces the old one."""
+    if status not in STATUSES:
+        raise ValueError(status)
+    with database() as db:
+        db.execute("INSERT INTO requests (updated_at, name, library, status) VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT (name, library) DO UPDATE SET status = excluded.status, "
+                   "updated_at = excluded.updated_at",
+                   (now(), clean_name(name, 40) or "Anonymous", library, status))
+
+
+def requests():
+    """Every records request, newest first."""
+    with database() as db:
+        return [dict(row) for row in db.execute("SELECT * FROM requests ORDER BY updated_at DESC, id DESC")]
+
+
+def delete_request(number):
+    with database() as db:
+        db.execute("DELETE FROM requests WHERE id = ?", (number,))
+
+
+# ---------------------------------------------------------------- shared findings (posts)
+
 def add_post(title, place, author, summary, collection, example=False):
     """Share a summary as a finding. Returns the new post's number, or None if
     this collection of letters was already shared."""
@@ -215,8 +267,8 @@ def add_post(title, place, author, summary, collection, example=False):
         cursor = db.execute(
             "INSERT OR IGNORE INTO posts (created_at, fingerprint, title, place, author, summary, example) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (now(), collection, clean_text(title, 90) or "Untitled collection", clean_text(place, 90),
-             clean_text(author, 40), json.dumps(summary), int(example)))
+            (now(), collection, clean_name(title, 90) or "Untitled collection", clean_name(place, 90),
+             clean_name(author, 40), json.dumps(summary), int(example)))
         return cursor.lastrowid if cursor.rowcount else None
 
 

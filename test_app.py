@@ -46,6 +46,7 @@ def empty_totals(tmp_path, monkeypatch):
     findings.setup(tmp_path)
     app.FINDINGS_CHARTS.clear()
     app.FAILED_LOGINS.clear()
+    app.RECENT_ACTIONS.clear()
     monkeypatch.setattr(app, "ADMIN_PASSWORD", PASSWORD)
 
 
@@ -129,10 +130,23 @@ def test_arapahoe_is_left_out(sample_rows, tmp_path):
     assert cr.analyze_file(letter, fallback=app.library_from_name("Arapahoe/notice.txt")) == []
 
 
-def test_food_letters_are_flagged_for_review(sample_rows):
-    """keywords.py has no food/drink group, so these letters go to the review list."""
-    unmatched = {r["file"] for r in sample_rows if r.get("note") == "no keywords matched"}
-    assert unmatched == {"aurora_notice_p07_2025-10-29.pdf", "longmont_notice_01_2026-01-29.pdf"}
+def test_food_letters_are_counted(sample_rows):
+    """The two letters about eating at the computers now count under food/drink,
+    so every sample letter has a reason."""
+    food = {r["file"] for r in sample_rows if r.get("food/drink")}
+    assert {"aurora_notice_p07_2025-10-29.pdf", "longmont_notice_01_2026-01-29.pdf"} <= food
+    assert not [r for r in sample_rows if r.get("note") == "no keywords matched"]
+
+
+@pytest.mark.parametrize("text, reason, found", [
+    ("you threatened to stab a librarian", "threats", True),
+    ("you did not threaten anyone, but you were yelling", "threats", False),
+    ("staff never saw you smoking", "smoking/vaping", False),
+    ("you were smoking in the restroom", "smoking/vaping", True),
+])
+def test_not_before_a_keyword(text, reason, found):
+    """A keyword right after "not", "never" and similar words doesn't count."""
+    assert (reason in cr.reasons_in(text)) == found
 
 
 @pytest.mark.parametrize("name, library", [
@@ -422,13 +436,19 @@ def test_admin_is_off_without_a_password(client, monkeypatch):
 def test_public_summary_is_counts_only(sample_rows):
     summary = app.public_summary(app.to_dataframe(sample_rows))
     assert set(summary) == {"letters", "counted", "libraries", "reasons", "tier_of", "tiers",
-                            "mentioned", "months", "first_month", "last_month"}
+                            "mentioned", "months", "first_month", "last_month",
+                            "library_reasons", "library_tiers"}
     # every name in it comes from the project's fixed lists, never from a letter
     known_libraries = {app.library_label(x) for x in list(cr.LIBRARY_NAMES) + ["unknown"]}
     assert set(summary["libraries"]) <= known_libraries
     assert set(summary["reasons"]) | set(summary["mentioned"]) <= set(app.CATEGORY_OF.values())
     assert set(summary["tiers"]) == set(app.TIERS)
     assert sum(summary["libraries"].values()) == summary["letters"] == SAMPLE_LETTERS
+    # the per-library pairs are made of those same fixed names
+    for pair in summary["library_reasons"]:
+        library, reason = pair.split("|")
+        assert library in known_libraries and reason in set(app.CATEGORY_OF.values())
+    assert {pair.split("|")[1] for pair in summary["library_tiers"]} <= set(app.TIERS)
 
 
 def test_shared_finding_has_no_personal_details(client):
@@ -550,3 +570,52 @@ def test_tab_icon(client):
     for address in ("/favicon.png", "/favicon.ico"):
         png = client.get(address)
         assert png.status_code == 200 and png.data.startswith(b"\x89PNG")
+
+
+# ---------------------------------------------------------------- spam limits, comparison, request tracker
+
+def test_blocked_words_are_left_out(client):
+    upload(client, txt_letters(1), name="shit poster", title="Bitcoin casino")
+    entry = findings.contributions()[0]
+    assert entry["name"] == "Anonymous" and entry["title"] == ""
+
+
+def test_too_many_uploads_in_an_hour(client, monkeypatch):
+    monkeypatch.setattr(app, "UPLOADS_PER_HOUR", 2)
+    assert upload(client, txt_letters(1)).status_code == 200
+    assert upload(client, txt_letters(1, patron="B")).status_code == 200
+    response = upload(client, txt_letters(1, patron="C"))
+    assert response.status_code == 429 and "try again later" in response.get_data(as_text=True)
+
+
+def test_library_comparison(client):
+    pueblo = [(io.BytesIO(f"Pueblo City-County Library District\nOn May {i + 1}, 2026 a patron "
+                          f"threatened staff.".encode()), f"p{i}.txt") for i in range(2)]
+    upload(client, txt_letters(8) + pueblo)
+    rows = {r["library"]: r for r in app.library_comparison(findings.totals())}
+    assert rows["Pueblo City-County Library District"]["top_reason"] == "Threats"
+    assert rows["Pueblo City-County Library District"]["severe_share"] == 100
+    assert rows["Aurora"]["letters"] == 8 and 0 < rows["Aurora"]["severe_share"] < 100
+    assert "Compare libraries" in client.get("/findings").get_data(as_text=True)
+
+
+def test_request_tracker(client):
+    client.post("/records/track", data={"name": "Robin", "library": "Pikes Peak Library District", "status": "planning"})
+    client.post("/records/track", data={"name": "Robin", "library": "Pikes Peak Library District", "status": "requested"})
+    assert [(r["name"], r["library"], r["status"]) for r in findings.requests()] == [
+        ("Robin", "Pikes Peak Library District", "requested")]  # the update replaced the first line
+    assert "requested letters from Pikes Peak Library District" in client.get("/findings").get_data(as_text=True)
+    assert "Pikes Peak Library District" in client.get("/records").get_data(as_text=True)
+    bad = client.post("/records/track", data={"library": "Not A Library", "status": "planning"})
+    assert bad.status_code == 400 and len(findings.requests()) == 1
+    assert "Arapahoe Libraries" not in app.ALL_LIBRARIES  # excluded libraries can't be chosen
+
+
+def test_admin_sees_unknown_letters_and_requests(client):
+    upload(client, [(io.BytesIO(b"Some Library\nOn May 1, 2026 a patron threatened staff."), "x.txt")])
+    client.post("/records/track", data={"library": "Denver", "status": "planning"})
+    client.post("/admin/login", data={"password": PASSWORD})
+    html = client.get("/admin").get_data(as_text=True)
+    assert "came from a library the" in html and "Request tracker" in html
+    client.post(f"/admin/request/{findings.requests()[0]['id']}/delete")
+    assert findings.requests() == []
