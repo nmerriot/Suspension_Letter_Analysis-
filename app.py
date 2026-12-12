@@ -369,11 +369,11 @@ def public_summary(df):
 
 # ---------------------------------------------------------------- charts with Matplotlib
 
-# The report's color palette (near-black, green accents). Charts and page share it.
+# The report's color palette (dark gray, green accents). Charts and page share it.
 COLORS = {
-    "background": "#030605",   # page background: black with a hint of green
-    "card": "#09120e",         # card and chart background
-    "line": "#1a2c24",         # borders and grid lines
+    "background": "#1c1c1e",   # page background: dark gray
+    "card": "#252528",         # card and chart background
+    "line": "#3a3a3e",         # borders and grid lines
     "text": "#e3efe8",         # main text
     "muted": "#93ab9f",        # secondary text
     "green": "#34d399",        # main accent
