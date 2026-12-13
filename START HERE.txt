@@ -56,3 +56,10 @@ WHAT'S IN THIS FOLDER
   suspension_letters/   the 62 mock letters used as sample data
   test_app.py           automated tests
   README.md             full technical documentation
+
+
+AI USE
+
+  This project was built with help from Claude, an AI coding assistant.
+  README.md (section "AI use disclosure") says in detail what the AI did
+  and what the author did.

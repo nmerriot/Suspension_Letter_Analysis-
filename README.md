@@ -159,3 +159,45 @@ words is skipped ("you did not threaten anyone"), but other ways of saying somet
 happen can still be counted. Spot-check a sample of letters in `results.csv` before reporting
 the numbers. Behaviors with no keyword group are missed and listed for review. A library without an entry in `TEMPLATES`
 has its whole letter searched, so its standard wording can inflate its counts.
+
+## AI use disclosure
+**Tool:** Claude (model Claude Opus 5.5, made by Anthropic), used through Claude Code, an AI
+coding assistant that can read, write and run code on the author's computer, from December 8 to
+December 12, 2026. Every commit it helped with is marked "Co-Authored-By: Claude" in this
+repository's history (17 of the first 20 commits), so each change can be traced.
+
+**The author's part.** The author chose the problem from their work on a public library safety
+team and set the project's goals and scope. They wrote the first version of the keyword-counting
+script, the keyword list built from the Arapahoe Library District Patron Code of Conduct, and the
+first README (November 8 to December 6, before any AI-credited commit). They asked for each later
+feature, made the design decisions (what the site should do, keeping only counts to protect patron
+privacy, which libraries to include, how it should look), and reviewed and approved the changes.
+
+**What the AI did:**
+- **Program code:** reorganized and renamed the scripts; wrote the Flask website (`app.py`,
+  `pages.py`, `findings.py`), including the pandas statistics, the Matplotlib charts, the
+  information tabs, Community Findings and the admin page; added reading each letter's library
+  from its letterhead.
+- **Later features:** the progress bar, the Community Board, the records-request tracker, the
+  library comparison table, the upload limits and blocked words, the food and drink keyword group,
+  the rule that skips a keyword after "not" or "never", the browser tab icon, and
+  `build_static.py`, which makes the read-only copy of the website.
+- **Library list:** wrote `colorado_libraries.py`. Its list of about 55 more Colorado library
+  systems came from the AI's general knowledge and has not been checked against the official
+  State Library list. The goal of 110 libraries came from the AI's web search of Colorado State
+  Library sources.
+- **Testing:** wrote the automated tests in `test_app.py`, ran them after every change, and found
+  and fixed bugs, including one that the privacy tests caught before it was published.
+- **Sample data:** created the 62 mock suspension letters (fictional incidents) and ran the program
+  on them to produce `sample_results.csv`.
+- **Design:** drew the logo and the library illustration (as SVG code) and made the requested color
+  changes.
+- **Writing:** wrote this README, `START HERE.txt` and the testing and results document, and drafted
+  the text of the website's information tabs. At the author's request it drafted the course
+  reflection report from the author's discussion posts and the project's history; the final version
+  is the author's responsibility.
+- **Project setup:** organized the project folders, removed duplicate letter files, made the GitHub
+  commits, set up the website on GitHub Pages, and assembled the course submission.
+
+**How the work was checked.** Every change was run against the automated tests and the 62 sample
+letters before it was kept, and the commit history shows exactly what changed in each step.
