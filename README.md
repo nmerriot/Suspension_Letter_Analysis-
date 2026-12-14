@@ -1,5 +1,7 @@
 # Library Suspension Letter Analyzer
 
+> **Course project:** This pilot project was prepared for **LIS-S 509: Python for Information Professionals**, part of the Master of Library and Information Science (MLIS) degree at **Indiana University Indianapolis**.
+
 This Python tool reads public library suspension and ban letters (PDF or TXT) and counts
 the reasons patrons were suspended. It sorts each letter by keyword matching into 31 behavior
 groups based on the Arapahoe Library District Patron Code of Conduct, such as threats,
